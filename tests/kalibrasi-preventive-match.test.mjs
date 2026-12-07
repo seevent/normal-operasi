@@ -122,27 +122,45 @@ test('di luar SSCP, dua aset bernama sama tanpa nomor + titik tertentu tetap amb
 });
 
 test('nomor yang tidak ada di PRIMA dilaporkan, tidak dipetakan ke nomor lain', () => {
-  // Penempatan Body Scanner PSCP Umrah memakai titik 2,5,7; PRIMA memakai No.2, No.4, No.6.
-  const r = matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', '5')], ASSETS);
+  // Body Scanner PSCP Umrah titik 5 -> No.4 dan 7 -> No.6 (ketetapan pengguna); titik 3 tidak punya padanan.
+  const r = matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', '3')], ASSETS);
   assert.deepEqual(numbersOf(r), []);
-  assert.deepEqual(r.unmatched, [{ label: 'Body Scanner PSCP Umrah 5', reason: REASON_NO_ASSET }]);
+  assert.deepEqual(r.unmatched, [{ label: 'Body Scanner PSCP Umrah 3', reason: REASON_NO_ASSET }]);
 });
 
-test('tempat yang namanya berbeda di PRIMA tidak ditebak', () => {
-  const r = matchKalibrasiToPreventive(
-    [
-      entry(['X-Ray'], 'HBSCP', '2.7'), // PRIMA: "HBSCP Umrah 2.7"
-      entry(['X-Ray'], 'Redline Arrival F', '1'), // PRIMA: "Red Lane No.1 Arr F"
-      entry(['X-Ray'], 'Arrival Hall F', '-'), // PRIMA: "X-Ray Kabin Arrival F"
-      entry(['X-Ray'], 'X-Ray Conveyor Belt', '15'), // PRIMA: "Breakdown Umrah Belt 15"
-    ],
-    ASSETS,
-  );
-  assert.deepEqual(numbersOf(r), []);
-  assert.deepEqual(
-    r.unmatched.map((u) => u.label),
-    ['X-Ray HBSCP 2.7', 'X-Ray Redline Arrival F 1', 'X-Ray Arrival Hall F', 'X-Ray X-Ray Conveyor Belt 15'],
-  );
+test('Body Scanner PSCP Umrah: titik 2 = No.2, titik 5 = No.4, titik 7 = No.6', () => {
+  const assets = [...ASSETS, a('ESE071000074800', 'BODY SCANNER', 'Body Scanner PSCP Umrah No.6')];
+  const one = (t) => numbersOf(matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', t)], assets));
+  assert.deepEqual(one('2'), ['ESE071000074798']);
+  assert.deepEqual(one('5'), ['ESE071000074799']);
+  assert.deepEqual(one('7'), ['ESE071000074800']);
+});
+
+test('nama berbeda yang sudah ditetapkan sama dipetakan ke aset PRIMA-nya', () => {
+  const m = (jenis, lokasi, titik = '') => numbersOf(matchKalibrasiToPreventive([entry([jenis], lokasi, titik)], ASSETS));
+  assert.deepEqual(m('X-Ray', 'HBSCP', '2.7'), ['ESE021000074742']); // HBSCP Umrah 2.7
+  assert.deepEqual(m('X-Ray', 'Arrival Hall F', '-'), ['ESE011000074771']); // X-Ray Kabin Arrival F
+  assert.deepEqual(m('X-Ray', 'Redline Arrival F', '1'), ['ESE021000074746']); // Red Lane No.1 Arr F
+  assert.deepEqual(m('X-Ray', 'Redline Arrival F', '2'), ['ESE021000074746']);
+  assert.deepEqual(m('X-Ray', 'X-Ray Conveyor Belt', '15'), ['ESE021000074744']); // Breakdown Umrah Belt 15
+});
+
+test('Redline Arrival Umrah titik 1 dan 2 = Red Lane No.2 Arr Umroh', () => {
+  const assets = [...ASSETS, a('ESE021000074747', 'X-RAY BAGASI', 'X-Ray Bagasi Red Lane No.2 Arr Umroh')];
+  for (const t of ['1', '2']) {
+    assert.deepEqual(numbersOf(matchKalibrasiToPreventive([entry(['X-Ray'], 'Redline Arrival Umrah', t)], assets)), ['ESE021000074747']);
+  }
+});
+
+test('"semua titik" di lokasi beralias ikut memuat aset alias-nya; titik tanpa padanan tetap dilaporkan', () => {
+  const assets = [...ASSETS, a('ESE021000074745', 'X-RAY BAGASI', 'X-Ray Bagasi Breakdown Umrah Belt 16')];
+  const belt = matchKalibrasiToPreventive([entry(['X-Ray'], 'X-Ray Conveyor Belt', '')], assets);
+  assert.deepEqual(numbersOf(belt), ['ESE021000074744', 'ESE021000074745']);
+  const hbscp = matchKalibrasiToPreventive([entry(['X-Ray'], 'HBSCP', '')], assets);
+  assert.ok(numbersOf(hbscp).includes('ESE021000074742'));
+  assert.ok(numbersOf(hbscp).includes('ESE021000074730'));
+  const belt11 = matchKalibrasiToPreventive([entry(['X-Ray'], 'X-Ray Conveyor Belt', '11')], assets);
+  assert.deepEqual(belt11.unmatched, [{ label: 'X-Ray X-Ray Conveyor Belt 11', reason: REASON_NO_ASSET }]);
 });
 
 test('jenis yang tidak ada di Preventive dilaporkan', () => {
@@ -153,7 +171,7 @@ test('jenis yang tidak ada di Preventive dilaporkan', () => {
 
 test('Access Control: tiap lokasi terpilih -> semua pintu di lokasi itu', () => {
   const r = matchKalibrasiToPreventive(
-    [entry(['Access Control'], '', '', { acLokasi: ['Aviobridge D', 'BL D', 'Arrival F', 'Breakdown E1', 'Lift Difable D', 'Lift D', 'Ruang Monitoring E1'] })],
+    [entry(['Access Control'], '', '', { acLokasi: ['Aviobridge D', 'BL D', 'Arrival F', 'Breakdown E1', 'Lift Difable D', 'Lift D', 'Lift F', 'Ruang Monitoring E1', 'Server Access'] })],
     ASSETS,
   );
   assert.deepEqual(numbersOf(r), [
@@ -163,10 +181,12 @@ test('Access Control: tiap lokasi terpilih -> semua pintu di lokasi itu', () => 
     'ESE121000074882',
     'ESE121000074886',
     'ESE121000074891',
+    'ESE121000074894', // Lift D -> Lift Barang D
+    'ESE121000074896', // Ruang Monitoring E1 -> Ruang Monitoring
   ]);
   assert.deepEqual(
     r.unmatched.map((u) => u.label),
-    ['Access Control Lift D', 'Access Control Ruang Monitoring E1'],
+    ['Access Control Lift F', 'Access Control Server Access'], // Lift Barang F tidak ada di ASSETS uji ini
   );
 });
 

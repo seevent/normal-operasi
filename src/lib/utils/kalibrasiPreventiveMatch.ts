@@ -118,6 +118,59 @@ export const parseAssetPlace = (asset: Pick<MatchableAsset, 'name' | 'assetType'
   return { place: normalizePlace(rest), number: null };
 };
 
+/**
+ * Pasangan yang namanya berbeda di Kalibrasi dan PRIMA tetapi alat fisiknya sama (ketetapan pengguna).
+ * `place`/`map` memakai penulisan yang sudah dinormalkan (normalizePlace).
+ */
+interface AliasRule {
+  jenis: string;
+  /** Lokasi di form Kalibrasi (sudah dinormalkan). */
+  lokasi: string;
+  /** Tempat di PRIMA. */
+  place: string;
+  /** Hanya titik-titik ini yang dipetakan; kosong = semua titik di lokasi itu. */
+  titik?: readonly string[];
+  /** titik Kalibrasi -> nomor di PRIMA; titik yang tidak ada di sini memakai nomor yang sama. */
+  map?: Readonly<Record<string, string>>;
+  /** PRIMA tidak memakai nomor untuk aset ini (satu aset per tempat). */
+  noNumber?: boolean;
+}
+
+const ALIAS_RULES: readonly AliasRule[] = [
+  // HBSCP 2.7 / 2.8 di Kalibrasi = "HBSCP Umrah 2.7 / 2.8" di PRIMA.
+  { jenis: 'X-Ray', lokasi: 'HBSCP', place: 'HBSCP UMRAH', titik: ['2.7', '2.8'] },
+  // "Arrival Hall F" = "X-Ray Kabin Arrival F".
+  { jenis: 'X-Ray', lokasi: 'ARRIVAL HALL F', place: 'ARRIVAL F', noNumber: true },
+  // Redline Arrival F (titik 1, 2) = Red Lane No.1 Arr F; Redline Arrival Umrah (titik 1, 2) = Red Lane No.2 Arr Umroh.
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL F', place: 'RED LANE NO.1 ARR F', noNumber: true },
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL UMRAH', place: 'RED LANE NO.2 ARR UMRAH', noNumber: true },
+  // X-Ray Conveyor Belt 15 / 16 = "Breakdown Umrah Belt 15 / 16" (belt 11-14 tidak punya aset Preventive).
+  { jenis: 'X-Ray', lokasi: 'X-RAY CONVEYOR BELT', place: 'BREAKDOWN UMRAH', titik: ['15', '16'], map: { '15': 'BELT 15', '16': 'BELT 16' } },
+  // Body Scanner PSCP Umrah titik 5 / 7 = No.4 / No.6 di PRIMA (titik 2 = No.2).
+  { jenis: 'Body Scanner', lokasi: 'PSCP UMRAH', place: 'PSCP UMRAH', titik: ['5', '7'], map: { '5': '4', '7': '6' } },
+];
+
+/** Access Control: lokasi Kalibrasi -> tempat PRIMA. */
+const AC_PLACE_ALIAS: Readonly<Record<string, string>> = {
+  'LIFT D': 'LIFT BARANG D',
+  'LIFT F': 'LIFT BARANG F',
+  'RUANG MONITORING E1': 'RUANG MONITORING',
+};
+
+/** Tempat + nomor aset PRIMA untuk lokasi dan titik di form Kalibrasi. number null = tanpa nomor. */
+const resolveTarget = (jenis: string, lokasi: string, titik: string): { place: string; number: string | null } => {
+  const place = normalizePlace(lokasi);
+  const rule = ALIAS_RULES.find((r) => r.jenis === jenis && r.lokasi === place && (!r.titik || r.titik.includes(titik)));
+  if (!rule) return { place, number: titik };
+  return { place: rule.place, number: rule.noNumber ? null : (rule.map?.[titik] ?? titik) };
+};
+
+/** Semua tempat PRIMA untuk "semua titik" di satu lokasi: tempat itu sendiri ditambah tempat alias-nya. */
+const placesForAllTitik = (jenis: string, lokasi: string): string[] => {
+  const place = normalizePlace(lokasi);
+  return [place, ...ALIAS_RULES.filter((r) => r.jenis === jenis && r.lokasi === place).map((r) => r.place)];
+};
+
 const isSpecificModel = (model: unknown): model is string =>
   typeof model === 'string' && model.trim() !== '' && !model.startsWith('Semua ');
 
@@ -172,7 +225,9 @@ export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
 
       if (jenis === 'Access Control') {
         for (const loc of entry.acLokasi ?? []) {
-          const here = ofJenis.filter((p) => p.place === normalizePlace(loc));
+          const place = normalizePlace(loc);
+          const target = AC_PLACE_ALIAS[place] ?? place;
+          const here = ofJenis.filter((p) => p.place === target);
           if (here.length > 0) take(here);
           else miss(labelOf(jenis, loc), REASON_NO_ASSET);
         }
@@ -184,15 +239,18 @@ export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
         continue;
       }
 
-      const here = ofJenis.filter((p) => p.place === normalizePlace(entry.lokasi1));
       const titikList = titikFor(jenis, entry, penempatan);
       if (titikList === null) {
-        if (here.length > 0) take(here);
+        const places = placesForAllTitik(jenis, entry.lokasi1 ?? '');
+        const all = ofJenis.filter((p) => places.includes(p.place));
+        if (all.length > 0) take(all);
         else miss(labelOf(jenis, entry.lokasi1), REASON_NO_ASSET);
         continue;
       }
       for (const titik of titikList) {
-        const exact = here.filter((p) => p.number === titik);
+        const target = resolveTarget(jenis, entry.lokasi1 ?? '', titik);
+        const here = ofJenis.filter((p) => p.place === target.place);
+        const exact = target.number === null ? [] : here.filter((p) => p.number === target.number);
         if (exact.length > 0) {
           take(exact);
         } else if (here.length === 1 && here[0].number === null) {
