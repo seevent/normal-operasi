@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  nextFreePhotoIndex,
   signCloudinaryParams,
   createUploadTicket,
   confirmUpload,
@@ -29,6 +30,7 @@ function fakeFetch(routes = {}) {
     const u = String(url);
     calls.push({ url: u, init });
     if (u.includes('/rest/v1/prima_assets')) return (routes.asset ?? (() => json(ASSET_ROW)))(u, init);
+    if (u.includes('/rest/v1/preventive_photo_log')) return (routes.log ?? (() => json([])))(u, init);
     if (u.includes('api.cloudinary.com')) return (routes.cloudinary ?? (() => json({}, 404)))(u, init);
     if (u.includes('/rest/v1/rpc/record_preventive_photo')) return (routes.rpc ?? (() => json(null)))(u, init);
     throw new Error(`panggilan tak terduga: ${u}`);
@@ -200,6 +202,7 @@ test('konfirmasi sukses: memverifikasi di Cloudinary lalu mencatat log lewat RPC
     p_equipment: EQ,
     p_version: NOW_S - 20,
     p_secure_url: `https://res.cloudinary.com/wha6e7fj/image/upload/v${NOW_S - 20}/${PUBLIC_ID}.jpg`,
+    p_index: 1,
   });
 });
 
@@ -288,4 +291,78 @@ test('foto terkompresi sesuai batas (<=1280 px, JPEG, <=2 MB) diterima', async (
     const r = await confirmUpload({ period: 'DAILY', equipmentNumber: EQ, version: NOW_S - 20 }, deps(f, NOW));
     assert.equal(r.ok, true, JSON.stringify(over));
   }
+});
+
+// ---------- foto lebih dari satu per peralatan ----------
+test('nextFreePhotoIndex: nomor terkecil yang belum terpakai; null bila 10 foto penuh', () => {
+  assert.equal(nextFreePhotoIndex([]), 1);
+  assert.equal(nextFreePhotoIndex([1]), 2);
+  assert.equal(nextFreePhotoIndex([1, 2, 4]), 3);
+  assert.equal(nextFreePhotoIndex([2, 3]), 1);
+  assert.equal(nextFreePhotoIndex([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), null);
+});
+
+test('tiket: foto pertama tanpa akhiran; foto berikutnya diberi akhiran _N dan nomornya dikembalikan', async () => {
+  const now = wib('2026-10-20T08:30:00');
+  const first = await createUploadTicket({ period: 'DAILY', equipmentNumber: EQ }, deps(fakeFetch(), now));
+  assert.equal(first.photoIndex, 1);
+  assert.equal(first.publicId, `PRIMA/PREVENTIVE/MAINTENANCE/DAILY/X-RAY KABIN/${EQ}_20261020`);
+  const third = await createUploadTicket({ period: 'DAILY', equipmentNumber: EQ }, deps(fakeFetch({ log: () => json([{ photo_index: 1 }, { photo_index: 2 }]) }), now));
+  assert.equal(third.photoIndex, 3);
+  assert.equal(third.publicId, `PRIMA/PREVENTIVE/MAINTENANCE/DAILY/X-RAY KABIN/${EQ}_20261020_3`);
+  assert.equal(third.assetFolder, 'PRIMA/PREVENTIVE/MAINTENANCE/DAILY/X-RAY KABIN');
+  assert.equal(
+    third.signature,
+    signCloudinaryParams({ asset_folder: third.assetFolder, invalidate: true, overwrite: true, public_id: third.publicId, timestamp: third.timestamp }, SECRET),
+  );
+});
+
+test('tiket: log foto dibaca untuk periode, peralatan, dan kunci periode yang tepat', async () => {
+  const f = fakeFetch();
+  await createUploadTicket({ period: 'WEEKLY', equipmentNumber: EQ }, deps(f, wib('2026-10-22T10:00:00')));
+  const call = f.calls.find((c) => c.url.includes('/rest/v1/preventive_photo_log'));
+  assert.ok(call.url.includes('period=eq.WEEKLY'));
+  assert.ok(call.url.includes(`equipment_number=eq.${EQ}`));
+  assert.ok(call.url.includes('period_key=eq.2026-10-18'));
+  assert.equal(call.init.headers.apikey, ENV.SUPABASE_SERVICE_ROLE_KEY);
+});
+
+test('tiket: sudah 10 foto -> ditolak (photo_limit) dan tidak ada tanda tangan', async () => {
+  const full = Array.from({ length: 10 }, (_, i) => ({ photo_index: i + 1 }));
+  await rejects(
+    createUploadTicket({ period: 'DAILY', equipmentNumber: EQ }, deps(fakeFetch({ log: () => json(full) }), wib('2026-10-20T08:30:00'))),
+    'photo_limit',
+  );
+});
+
+test('tiket: log foto tidak terbaca -> galat upstream, bukan menebak nomor foto', async () => {
+  await rejects(
+    createUploadTicket({ period: 'DAILY', equipmentNumber: EQ }, deps(fakeFetch({ log: () => json({ message: 'x' }, 500) }), wib('2026-10-20T08:30:00'))),
+    'upstream',
+  );
+});
+
+test('konfirmasi foto ke-3: memverifikasi public_id ber-akhiran _3 dan mencatat p_index 3', async () => {
+  const pid = `${PUBLIC_ID}_3`;
+  const f = fakeFetch({ cloudinary: () => json(resource({ public_id: pid, secure_url: `https://res.cloudinary.com/wha6e7fj/image/upload/v${NOW_S - 20}/${pid}.jpg` })) });
+  const r = await confirmUpload({ period: 'DAILY', equipmentNumber: EQ, version: NOW_S - 20, photoIndex: 3 }, deps(f, NOW));
+  assert.equal(r.photoIndex, 3);
+  const cl = f.calls.find((c) => c.url.includes('api.cloudinary.com'));
+  assert.ok(cl.url.endsWith(`${EQ}_20261020_3`));
+  const rpc = f.calls.find((c) => c.url.includes('/rpc/record_preventive_photo'));
+  assert.equal(JSON.parse(rpc.init.body).p_index, 3);
+});
+
+test('konfirmasi: nomor foto di luar 1..10 atau bukan bilangan bulat ditolak sebelum jaringan', async () => {
+  const f = fakeFetch();
+  for (const photoIndex of [0, 11, -1, 1.5, '2', null, NaN]) {
+    await rejects(confirmUpload({ period: 'DAILY', equipmentNumber: EQ, version: NOW_S - 20, photoIndex }, deps(f, NOW)), 'bad_request');
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test('konfirmasi: foto ke-1 di Cloudinary tidak diterima untuk nomor ke-2 (public_id harus sesuai nomor)', async () => {
+  const f = fakeFetch({ cloudinary: () => json(resource()) }); // public_id tanpa _2
+  await rejects(confirmUpload({ period: 'DAILY', equipmentNumber: EQ, version: NOW_S - 20, photoIndex: 2 }, deps(f, NOW)), 'verify_failed');
+  assert.ok(!f.calls.some((c) => c.url.includes('/rpc/')));
 });

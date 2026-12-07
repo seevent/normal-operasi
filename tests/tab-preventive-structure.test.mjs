@@ -60,10 +60,26 @@ test('foto bisa dari kamera belakang ATAU berkas (galeri/PC), dan target sentuh 
 
 test('baris yang sudah berfoto menampilkan thumbnail kecil dan membuka pratinjau besar saat diklik', () => {
   const row = read('src/components/features/preventive/PreventiveAssetRow.tsx');
-  assert.match(row, /cloudinaryThumbUrl\(photo\.secureUrl/, 'thumbnail memakai versi kecil dari Cloudinary');
+  assert.match(row, /cloudinaryThumbUrl\(url, px \* 2\)/, 'thumbnail memakai versi kecil dari Cloudinary');
   assert.match(row, /loading="lazy"/);
   assert.match(row, /<PhotoLightbox/);
   const box = read('src/components/shared/PhotoLightbox.tsx');
   assert.match(box, /createPortal\(/);
   assert.match(box, /'Escape'/);
+});
+
+test('baris aset: foto tambahan tampil sebagai thumbnail, tombol "Tambah" saat sudah ada foto, dan ada batas', () => {
+  const row = read('src/components/features/preventive/PreventiveAssetRow.tsx');
+  assert.match(row, /MAX_PHOTOS_PER_ASSET/);
+  assert.match(row, /label: 'Tambah'/);
+  assert.match(row, /photos\.slice\(1\)/);
+});
+
+test('migrasi foto ganda: kolom photo_index, kunci utama baru, RPC kompatibel (p_index bawaan 1) dan hanya service_role', () => {
+  const sql = read('supabase/migrations/20261207120000_preventive_multi_photo.sql');
+  assert.match(sql, /add column if not exists photo_index smallint not null default 1/);
+  assert.match(sql, /primary key \(period, equipment_number, period_key, photo_index\)/);
+  assert.match(sql, /p_index integer default 1/);
+  assert.match(sql, /revoke all on function public\.record_preventive_photo\(text, text, bigint, text, integer\) from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public\.record_preventive_photo\(text, text, bigint, text, integer\) to service_role/);
 });

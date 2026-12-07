@@ -7,7 +7,7 @@ import type { PreventiveAsset, RowStatus } from '../lib/utils/preventiveGrouping
 import { createLimiter, isHeicLike } from '../lib/utils/preventiveImage';
 import { EXIF_READ_BYTES, exifStrippedFor, isAppleMobile, photoDateWarning, readExifTakenAt, whatsappNameRange } from '../lib/utils/photoExif';
 import { nextResetAt } from '../lib/utils/preventivePeriod';
-import { buildSavedMap, deriveStatus, pruneStaleLocals, rowKey } from '../lib/utils/preventiveStatus';
+import { buildSavedMap, deriveStatus, mergeSavedEntries, pruneStaleLocals, rowKey } from '../lib/utils/preventiveStatus';
 import type { LocalEntry, PeriodKeys, SavedEntry } from '../lib/utils/preventiveStatus';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
@@ -70,8 +70,7 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
           for (const [k, prev] of Object.entries(s.saved)) {
             const period = k.slice(0, k.indexOf(':')) as PreventivePeriod;
             if (prev.periodKey !== clock.keys[period]) continue;
-            const cur = merged[k];
-            if (!cur || cur.version < prev.version) merged[k] = prev;
+            merged[k] = mergeSavedEntries(prev, merged[k] ?? prev);
           }
           const locals = pruneStaleLocals(s.locals, clock.keys);
           for (const k of [...pendingFiles.keys()]) if (!locals[k]) pendingFiles.delete(k);
@@ -122,19 +121,21 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
       pendingFiles.delete(k);
       set((s) => {
         const { [k]: _done, ...rest } = s.locals;
-        return {
-          locals: rest,
-          saved: {
-            ...s.saved,
-            [k]: { periodKey: result.periodKey, version: result.version, secureUrl: result.secureUrl, uploadedAt: new Date().toISOString() },
-          },
+        const uploadedAt = new Date().toISOString();
+        const added = {
+          periodKey: result.periodKey,
+          version: result.version,
+          secureUrl: result.secureUrl,
+          uploadedAt,
+          photos: [{ index: result.photoIndex, version: result.version, secureUrl: result.secureUrl, uploadedAt }],
         };
+        return { locals: rest, saved: { ...s.saved, [k]: mergeSavedEntries(s.saved[k], added) } };
       });
       sayPet(`Foto ${asset.name} tersimpan.`, 'success');
     } catch (e) {
       const base = e instanceof PreventiveUploadError || e instanceof Error ? e.message : 'Foto gagal tersimpan.';
-      const hadPhoto = Boolean(get().saved[k]);
-      const error = hadPhoto ? `${base} Foto sebelumnya tetap tersimpan.` : base;
+      const hadPhoto = get().saved[k]?.periodKey === startKey;
+      const error = hadPhoto ? `${base} Foto yang sudah tersimpan tetap aman.` : base;
       set((s) => ({ locals: { ...s.locals, [k]: { status: 'failed', periodKey: startKey, error } } }));
       sayPet(`Foto ${asset.name} gagal tersimpan. ${error}`, 'error');
     }

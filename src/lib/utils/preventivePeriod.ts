@@ -73,9 +73,12 @@ const assertAssetType = (assetType: string): void => {
   }
 };
 
-/** Nama file yang terlihat: {Equipment Number}_{YYYYMMDD}. */
-export const buildFileName = (equipmentNumber: string, key: string): string =>
-  `${equipmentNumber}_${compactKey(key)}`;
+/**
+ * Nama file yang terlihat: {Equipment Number}_{YYYYMMDD}. Foto ke-1 tanpa akhiran (sama dengan nama sebelum
+ * ada foto tambahan); foto ke-N (N > 1) diberi akhiran _N. Harus sama dengan public.preventive_public_id() di Supabase.
+ */
+export const buildFileName = (equipmentNumber: string, key: string, photoIndex = 1): string =>
+  `${equipmentNumber}_${compactKey(key)}${photoIndex > 1 ? `_${photoIndex}` : ''}`;
 
 /** Folder Cloudinary (asset_folder): PRIMA/PREVENTIVE/MAINTENANCE/{PERIODE}/{TIPE}. */
 export const buildFolder = (period: string, assetType: string): string => {
@@ -88,5 +91,5 @@ export const buildFolder = (period: string, assetType: string): string => {
  * public_id memuat path folder: akun memakai dynamic folder mode, jadi public_id bersifat global.
  * Tanpa path, foto DAILY dan WEEKLY dengan nama file yang sama akan saling menimpa.
  */
-export const buildPublicId = (period: string, assetType: string, equipmentNumber: string, key: string): string =>
-  `${buildFolder(period, assetType)}/${buildFileName(equipmentNumber, key)}`;
+export const buildPublicId = (period: string, assetType: string, equipmentNumber: string, key: string, photoIndex = 1): string =>
+  `${buildFolder(period, assetType)}/${buildFileName(equipmentNumber, key, photoIndex)}`;

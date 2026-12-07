@@ -7,7 +7,7 @@ import type { PreventiveAsset, RowStatus, StatusFilter } from '../../lib/utils/p
 import { nextResetAt } from '../../lib/utils/preventivePeriod';
 import { formatSyncAge, formatSyncTime, lastSyncInfo } from '../../lib/utils/preventiveSync';
 import { photoDateWarning } from '../../lib/utils/photoExif';
-import type { SavedEntry } from '../../lib/utils/preventiveStatus';
+import type { LocalEntry, SavedEntry } from '../../lib/utils/preventiveStatus';
 import { statusOf, usePreventiveStore } from '../../store/usePreventiveStore';
 import { fetchPreventiveQrCodes } from '../../lib/services/preventiveDataService';
 import { PreventiveGroupCard } from './preventive/PreventiveGroupCard';
@@ -187,6 +187,14 @@ export const TabPreventive: React.FC = () => {
     for (const [k, v] of Object.entries(saved)) if (v.periodKey === keys[k.slice(0, k.indexOf(':')) as PreventivePeriod]) out[k] = v;
     return out;
   }, [saved, keys]);
+
+  // Percobaan unggah lokal hanya berlaku untuk periode berjalan.
+  const currentLocals = useMemo(() => {
+    const out: Record<string, LocalEntry> = {};
+    if (!keys) return out;
+    for (const [k, v] of Object.entries(locals)) if (v.periodKey === keys[k.slice(0, k.indexOf(':')) as PreventivePeriod]) out[k] = v;
+    return out;
+  }, [locals, keys]);
 
   const searching = query.trim() !== '' || filter !== 'all';
   const isOpen = (key: string) => searching || open.has(key);
@@ -409,7 +417,7 @@ export const TabPreventive: React.FC = () => {
               onToggle={toggle}
               statusFor={statusFor}
               saved={currentSaved}
-              locals={locals}
+              locals={currentLocals}
               warnings={warnings}
               qrUrls={qrUrls}
               disabled={!ready}

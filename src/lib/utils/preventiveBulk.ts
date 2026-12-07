@@ -30,7 +30,7 @@ export const defaultStartKey = (assets: Array<{ key: string; saved: boolean }>):
 
 /**
  * Pasangan bawaan: foto ke-i untuk alat berikutnya dalam urutan tampilan, mulai dari `startKey` (bawaan: alat
- * pertama yang belum tersimpan). Alat tersimpan yang terlewati dalam urutan ikut terisi (fotonya ditimpa).
+ * pertama yang belum tersimpan). Alat tersimpan yang terlewati dalam urutan ikut terisi (mendapat foto tambahan).
  * Foto berlebih = null.
  */
 export const defaultAssignment = (

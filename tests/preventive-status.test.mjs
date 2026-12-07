@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rowKey, deriveStatus, pruneStaleLocals, buildSavedMap } from '../src/lib/utils/preventiveStatus.ts';
+import { rowKey, deriveStatus, pruneStaleLocals, buildSavedMap, mergeSavedEntries } from '../src/lib/utils/preventiveStatus.ts';
 
 const KEYS = { DAILY: '2026-10-20', WEEKLY: '2026-10-18', MONTHLY: '2026-10-01' };
 const EQ = 'ESE011000074751';
@@ -19,9 +19,11 @@ test('log periode berjalan -> saved; log periode lama diabaikan (inilah reset 07
   assert.equal(deriveStatus(undefined, saved({ periodKey: '2026-10-19' }), KEYS.DAILY), 'idle');
 });
 
-test('prioritas: uploading > failed > saved > idle', () => {
-  assert.equal(deriveStatus({ status: 'uploading', periodKey: KEYS.DAILY }, saved(), KEYS.DAILY), 'uploading');
-  assert.equal(deriveStatus({ status: 'failed', periodKey: KEYS.DAILY, error: 'x' }, saved(), KEYS.DAILY), 'failed');
+test('prioritas: tersimpan > uploading/failed > idle (satu foto tersimpan sudah cukup)', () => {
+  // Foto tambahan yang sedang diunggah atau gagal tidak mencabut status Tersimpan.
+  assert.equal(deriveStatus({ status: 'uploading', periodKey: KEYS.DAILY }, saved(), KEYS.DAILY), 'saved');
+  assert.equal(deriveStatus({ status: 'failed', periodKey: KEYS.DAILY, error: 'x' }, saved(), KEYS.DAILY), 'saved');
+  assert.equal(deriveStatus({ status: 'uploading', periodKey: KEYS.DAILY }, undefined, KEYS.DAILY), 'uploading');
   assert.equal(deriveStatus({ status: 'failed', periodKey: KEYS.DAILY, error: 'x' }, undefined, KEYS.DAILY), 'failed');
 });
 
@@ -55,4 +57,42 @@ test('buildSavedMap hanya memuat log pada kunci periode berjalan dan memilih ver
   assert.equal(map[rowKey('DAILY', EQ)].secureUrl, 'u1');
   assert.equal(map[rowKey('DAILY', EQ)].version, 100);
   assert.equal(map[rowKey('MONTHLY', EQ)].secureUrl, 'm2');
+});
+
+const photo = (index, version, url = `u${index}`) => ({ index, version, secureUrl: url, uploadedAt: `t${index}` });
+const entry = (photos, periodKey = '2026-10-20') => ({ periodKey, version: photos[0].version, secureUrl: photos[0].secureUrl, uploadedAt: photos[0].uploadedAt, photos });
+
+test('buildSavedMap: beberapa foto satu peralatan -> berurutan menurut nomor; baris lama tanpa photo_index = foto ke-1', () => {
+  const base = { period: 'DAILY', equipment_number: EQ, period_key: '2026-10-20', uploaded_at: 't' };
+  const rows = [
+    { ...base, photo_index: 3, secure_url: 'c', cloudinary_version: 30 },
+    { ...base, secure_url: 'a', cloudinary_version: 10 },
+    { ...base, photo_index: 2, secure_url: 'b', cloudinary_version: 20 },
+  ];
+  const e = buildSavedMap(rows, KEYS)[rowKey('DAILY', EQ)];
+  assert.deepEqual(e.photos.map((p) => [p.index, p.secureUrl]), [[1, 'a'], [2, 'b'], [3, 'c']]);
+  assert.equal(e.secureUrl, 'a', 'sampul = foto pertama');
+  assert.equal(e.version, 10);
+});
+
+test('buildSavedMap: nomor foto yang sama dua kali -> versi terbaru; nomor tidak valid dilewati', () => {
+  const base = { period: 'DAILY', equipment_number: EQ, period_key: '2026-10-20', uploaded_at: 't' };
+  const rows = [
+    { ...base, photo_index: 1, secure_url: 'lama', cloudinary_version: 5 },
+    { ...base, photo_index: 1, secure_url: 'baru', cloudinary_version: 9 },
+    { ...base, photo_index: 0, secure_url: 'nol', cloudinary_version: 9 },
+    { ...base, photo_index: 'x', secure_url: 'abc', cloudinary_version: 9 },
+  ];
+  const e = buildSavedMap(rows, KEYS)[rowKey('DAILY', EQ)];
+  assert.deepEqual(e.photos.map((p) => p.secureUrl), ['baru']);
+});
+
+test('mergeSavedEntries: foto dari dua sumber digabung per nomor; periode berbeda tidak dicampur', () => {
+  const a = entry([photo(1, 10), photo(2, 20)]);
+  const b = entry([photo(2, 25, 'u2-baru'), photo(3, 30)]);
+  const m = mergeSavedEntries(a, b);
+  assert.deepEqual(m.photos.map((p) => [p.index, p.secureUrl]), [[1, 'u1'], [2, 'u2-baru'], [3, 'u3']]);
+  assert.equal(mergeSavedEntries(undefined, b), b);
+  const lain = entry([photo(1, 1)], '2026-10-19');
+  assert.equal(mergeSavedEntries(lain, b), b, 'catatan periode lama dibuang');
 });

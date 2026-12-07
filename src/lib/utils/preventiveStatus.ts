@@ -16,18 +16,32 @@ export interface LocalEntry {
   error?: string;
 }
 
-/** Foto yang sudah tercatat di database untuk periode berjalan. */
+/** Satu foto yang sudah tercatat; `index` = nomor foto pada peralatan itu (1 = foto pertama). */
+export interface SavedPhoto {
+  index: number;
+  version: number;
+  secureUrl: string;
+  uploadedAt: string;
+}
+
+/**
+ * Foto peralatan yang sudah tercatat di database untuk periode berjalan. `photos` berurutan menurut nomor;
+ * version/secureUrl/uploadedAt di tingkat atas adalah foto pertama (sampul).
+ */
 export interface SavedEntry {
   periodKey: string;
   version: number;
   secureUrl: string;
   uploadedAt: string;
+  photos: SavedPhoto[];
 }
 
 export interface PhotoLogRow {
   period: string;
   equipment_number: string;
   period_key: string;
+  /** Nomor foto; baris lama tanpa kolom ini dianggap foto ke-1. */
+  photo_index?: number | string | null;
   secure_url: string;
   cloudinary_version: number | string;
   uploaded_at: string;
@@ -40,8 +54,9 @@ export const deriveStatus = (
   saved: SavedEntry | undefined,
   currentKey: string,
 ): RowStatus => {
-  if (local && local.periodKey === currentKey) return local.status;
+  // Satu foto tersimpan sudah cukup: foto tambahan yang sedang diunggah atau gagal tidak mengubah status "Tersimpan".
   if (saved && saved.periodKey === currentKey) return 'saved';
+  if (local && local.periodKey === currentKey) return local.status;
   return 'idle';
 };
 
@@ -58,17 +73,34 @@ export const pruneStaleLocals = (locals: Record<string, LocalEntry>, keys: Perio
   return out;
 };
 
+const entryOf = (periodKey: string, photos: SavedPhoto[]): SavedEntry => {
+  const sorted = [...photos].sort((x, y) => x.index - y.index);
+  const cover = sorted[0];
+  return { periodKey, version: cover.version, secureUrl: cover.secureUrl, uploadedAt: cover.uploadedAt, photos: sorted };
+};
+
+/** Gabungkan dua catatan foto peralatan yang sama (periode sama): per nomor foto, versi terbaru menang. */
+export const mergeSavedEntries = (a: SavedEntry | undefined, b: SavedEntry): SavedEntry => {
+  if (!a || a.periodKey !== b.periodKey) return b;
+  const byIndex = new Map<number, SavedPhoto>();
+  for (const p of [...a.photos, ...b.photos]) {
+    const prev = byIndex.get(p.index);
+    if (!prev || prev.version < p.version) byIndex.set(p.index, p);
+  }
+  return entryOf(b.periodKey, [...byIndex.values()]);
+};
+
 /** Ubah baris log menjadi peta rowKey -> foto tersimpan, hanya untuk kunci periode berjalan. */
 export const buildSavedMap = (rows: PhotoLogRow[], keys: PeriodKeys): Record<string, SavedEntry> => {
   const out: Record<string, SavedEntry> = {};
   for (const row of rows) {
     const period = row.period as PreventivePeriod;
     if (keys[period] !== row.period_key) continue;
-    const version = Number(row.cloudinary_version);
+    const index = row.photo_index == null ? 1 : Number(row.photo_index);
+    if (!Number.isInteger(index) || index < 1) continue;
+    const photo: SavedPhoto = { index, version: Number(row.cloudinary_version), secureUrl: row.secure_url, uploadedAt: row.uploaded_at };
     const k = rowKey(period, row.equipment_number);
-    const prev = out[k];
-    if (prev && prev.version >= version) continue;
-    out[k] = { periodKey: row.period_key, version, secureUrl: row.secure_url, uploadedAt: row.uploaded_at };
+    out[k] = mergeSavedEntries(out[k], entryOf(row.period_key, [photo]));
   }
   return out;
 };

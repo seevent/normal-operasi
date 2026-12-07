@@ -23,7 +23,7 @@ export class PreventiveUploadError extends Error {
 export interface UploadDeps {
   compress: (file: Blob) => Promise<Blob>;
   getTicket: (input: { period: string; equipmentNumber: string }) => Promise<UploadTicket>;
-  confirm: (input: { period: string; equipmentNumber: string; version: number }) => Promise<ConfirmResult>;
+  confirm: (input: { period: string; equipmentNumber: string; version: number; photoIndex: number }) => Promise<ConfirmResult>;
   fetch: typeof fetch;
 }
 
@@ -182,7 +182,7 @@ export async function uploadPreventivePhoto(
   }
 
   try {
-    return await deps.confirm({ period, equipmentNumber, version });
+    return await deps.confirm({ period, equipmentNumber, version, photoIndex: ticket.photoIndex });
   } catch (e) {
     throw new PreventiveUploadError('confirm', messageOf(e, 'Foto terunggah tetapi gagal dicatat. Coba lagi.'));
   }

@@ -111,3 +111,18 @@ test('periode tidak dikenal ditolak', () => {
   assert.throws(() => periodKey('YEARLY', new Date()), /periode/i);
   assert.throws(() => nextResetAt('YEARLY', new Date()), /periode/i);
 });
+
+test('foto ke-1 tanpa akhiran (sama seperti sebelum ada foto tambahan); foto ke-N diberi _N', () => {
+  assert.equal(buildFileName('ESE061000074773', '2026-10-20', 1), 'ESE061000074773_20261020');
+  assert.equal(buildFileName('ESE061000074773', '2026-10-20', 2), 'ESE061000074773_20261020_2');
+  assert.equal(buildFileName('ESE061000074773', '2026-10-20', 10), 'ESE061000074773_20261020_10');
+  // Sama dengan public.preventive_public_id() di Supabase (dicek langsung di database).
+  assert.equal(
+    buildPublicId('DAILY', 'ACCESS CONTROL SYSTEM', 'ESE121000074827', '2026-12-07', 3),
+    'PRIMA/PREVENTIVE/MAINTENANCE/DAILY/ACCESS CONTROL SYSTEM/ESE121000074827_20261207_3',
+  );
+  assert.equal(
+    buildPublicId('DAILY', 'ACCESS CONTROL SYSTEM', 'ESE121000074827', '2026-12-07'),
+    'PRIMA/PREVENTIVE/MAINTENANCE/DAILY/ACCESS CONTROL SYSTEM/ESE121000074827_20261207',
+  );
+});

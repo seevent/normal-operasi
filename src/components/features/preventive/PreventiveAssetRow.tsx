@@ -1,12 +1,15 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, FolderOpen, Loader2, Pencil, QrCode, RotateCcw } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, FolderOpen, Loader2, Plus, QrCode, RotateCcw } from 'lucide-react';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
-import type { SavedEntry } from '../../../lib/utils/preventiveStatus';
+import { MAX_PHOTOS_PER_ASSET } from '../../../lib/data/preventiveTypes';
+import type { LocalEntry, SavedEntry, SavedPhoto } from '../../../lib/utils/preventiveStatus';
 import { cloudinaryThumbUrl } from '../../../lib/utils/cloudinaryThumb';
 import { PhotoLightbox } from '../../shared/PhotoLightbox';
 
 /** Sisi thumbnail di layar (px); Cloudinary diminta 2x agar tajam di layar retina. */
 const THUMB_PX = 56;
+/** Sisi thumbnail foto tambahan (foto ke-2 dan seterusnya). */
+const EXTRA_THUMB_PX = 40;
 
 const uploadedLabel = (iso: string): string => {
   const d = new Date(iso);
@@ -18,7 +21,8 @@ const uploadedLabel = (iso: string): string => {
 interface Props {
   asset: PreventiveAsset;
   status: RowStatus;
-  error?: string;
+  /** Percobaan unggah di perangkat ini (hanya periode berjalan): sedang berjalan atau gagal. */
+  local?: LocalEntry;
   saved?: SavedEntry;
   /** URL gambar QR code peralatan di Cloudinary (PRIMA/QR CODE); kosong bila belum ada. */
   qrUrl?: string;
@@ -42,19 +46,41 @@ const BADGE: Record<RowStatus, { label: string; className: string; icon: React.R
   failed: { label: 'Gagal tersimpan', className: 'bg-red-50 text-red-800 border-red-300', icon: <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" /> },
 };
 
-const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, qrUrl, warning, disabled, onPick, onRetry, selectable, selected, onToggleSelect }) => {
+const Thumb: React.FC<{ url: string; px: number }> = ({ url, px }) => (
+  <img
+    src={cloudinaryThumbUrl(url, px * 2)}
+    alt=""
+    loading="lazy"
+    decoding="async"
+    width={px}
+    height={px}
+    className="w-full h-full object-cover"
+    onError={(e) => {
+      // Bila transformasi Cloudinary ditolak, tampilkan foto aslinya.
+      const img = e.currentTarget;
+      if (img.src !== url) img.src = url;
+    }}
+  />
+);
+
+const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, selectable, selected, onToggleSelect }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const closePreview = useCallback(() => setPreviewOpen(false), []);
-  const badge = BADGE[status];
-  const busy = status === 'uploading';
-  const photo = saved && !busy ? saved : undefined;
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const closePreview = useCallback(() => setPreviewIndex(null), []);
+  // Status "Tersimpan" berlaku bila ada satu foto; unggahan tambahan yang berjalan/gagal ditampilkan terpisah.
+  const busy = local?.status === 'uploading';
+  const failed = local?.status === 'failed';
+  const badge = BADGE[busy ? 'uploading' : status];
+  const photos: SavedPhoto[] = saved?.photos ?? [];
+  const cover = photos[0];
+  const extras = photos.slice(1);
+  const full = photos.length >= MAX_PHOTOS_PER_ASSET;
   const openCamera = () => cameraRef.current?.click();
   const openFile = () => fileRef.current?.click();
 
   const handleButton = async () => {
-    if (status === 'failed') {
+    if (failed) {
       const resumed = await onRetry(asset);
       if (!resumed) openCamera();
       return;
@@ -62,12 +88,13 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
     openCamera();
   };
 
-  const button =
-    status === 'failed'
-      ? { label: 'Retry', icon: <RotateCcw className="w-4 h-4" aria-hidden="true" />, className: 'bg-red-600 text-white border-red-700 hover:bg-red-700' }
-      : status === 'saved'
-        ? { label: 'Edit', icon: <Pencil className="w-4 h-4" aria-hidden="true" />, className: 'bg-white text-blue-800 border-blue-300 hover:bg-blue-50' }
-        : { label: 'Kamera', icon: <Camera className="w-4 h-4" aria-hidden="true" />, className: 'bg-blue-700 text-white border-blue-800 hover:bg-blue-800' };
+  const button = failed
+    ? { label: 'Retry', icon: <RotateCcw className="w-4 h-4" aria-hidden="true" />, className: 'bg-red-600 text-white border-red-700 hover:bg-red-700' }
+    : photos.length > 0
+      ? { label: 'Tambah', icon: <Plus className="w-4 h-4" aria-hidden="true" />, className: 'bg-white text-blue-800 border-blue-300 hover:bg-blue-50' }
+      : { label: 'Kamera', icon: <Camera className="w-4 h-4" aria-hidden="true" />, className: 'bg-blue-700 text-white border-blue-800 hover:bg-blue-800' };
+  // Batas foto tercapai: tidak ada lagi yang bisa ditambah (kecuali mengulang unggahan yang gagal).
+  const blocked = busy || disabled || (full && !failed);
 
   return (
     <li className="flex items-start gap-3 px-3 py-3 border-t border-slate-200 first:border-t-0">
@@ -86,29 +113,16 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
           </span>
         </button>
       )}
-      {photo && (
+      {cover && (
         <button
           type="button"
-          onClick={() => setPreviewOpen(true)}
+          onClick={() => setPreviewIndex(0)}
           aria-label={`Lihat foto ${asset.name} lebih besar`}
           title="Klik untuk melihat foto lebih besar"
           className="shrink-0 rounded-lg overflow-hidden border border-slate-300 bg-slate-200 transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           style={{ width: THUMB_PX, height: THUMB_PX }}
         >
-          <img
-            src={cloudinaryThumbUrl(photo.secureUrl, THUMB_PX * 2)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            width={THUMB_PX}
-            height={THUMB_PX}
-            className="w-full h-full object-cover"
-            onError={(e) => {
-              // Bila transformasi Cloudinary ditolak, tampilkan foto aslinya.
-              const img = e.currentTarget;
-              if (img.src !== photo.secureUrl) img.src = photo.secureUrl;
-            }}
-          />
+          <Thumb url={cover.secureUrl} px={THUMB_PX} />
         </button>
       )}
       <div className="min-w-0 flex-1">
@@ -119,6 +133,11 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
             {badge.icon}
             {badge.label}
           </span>
+          {photos.length > 1 && (
+            <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700">
+              {photos.length} foto
+            </span>
+          )}
           {qrUrl && (
             <a
               href={qrUrl}
@@ -132,15 +151,32 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
             </a>
           )}
         </div>
-        {warning && status !== 'uploading' && (
+        {extras.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {extras.map((p, i) => (
+              <button
+                key={p.index}
+                type="button"
+                onClick={() => setPreviewIndex(i + 1)}
+                aria-label={`Lihat foto ke-${i + 2} ${asset.name} lebih besar`}
+                className="rounded-md overflow-hidden border border-slate-300 bg-slate-200 transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                style={{ width: EXTRA_THUMB_PX, height: EXTRA_THUMB_PX }}
+              >
+                <Thumb url={p.secureUrl} px={EXTRA_THUMB_PX} />
+              </button>
+            ))}
+          </div>
+        )}
+        {full && !failed && <p className="mt-1.5 text-[11px] font-medium text-slate-500">Batas {MAX_PHOTOS_PER_ASSET} foto tercapai.</p>}
+        {warning && !busy && (
           <p role="status" className="mt-1.5 flex items-start gap-1 text-xs font-medium text-amber-800 leading-snug">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
             {warning}
           </p>
         )}
-        {status === 'failed' && error && (
+        {failed && local?.error && (
           <p role="alert" className="mt-1.5 text-xs font-medium text-red-700 leading-snug">
-            {error}
+            {local.error}
           </p>
         )}
       </div>
@@ -176,7 +212,7 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
         <button
           type="button"
           onClick={handleButton}
-          disabled={busy || disabled}
+          disabled={blocked}
           aria-label={`${button.label} foto ${asset.name}`}
           className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[104px] rounded-xl border px-3 text-sm font-bold shadow-sm transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${button.className}`}
         >
@@ -186,7 +222,7 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
         <button
           type="button"
           onClick={openFile}
-          disabled={busy || disabled}
+          disabled={blocked}
           aria-label={`Pilih file foto ${asset.name}`}
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[104px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -194,12 +230,12 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, error, saved, 
           Pilih file
         </button>
       </div>
-      {previewOpen && photo && (
+      {previewIndex !== null && photos[previewIndex] && (
         <PhotoLightbox
-          url={photo.secureUrl}
+          url={photos[previewIndex].secureUrl}
           title={asset.name}
-          subtitle={asset.equipmentNumber}
-          caption={uploadedLabel(photo.uploadedAt)}
+          subtitle={photos.length > 1 ? `${asset.equipmentNumber} · foto ${previewIndex + 1} dari ${photos.length}` : asset.equipmentNumber}
+          caption={uploadedLabel(photos[previewIndex].uploadedAt)}
           onClose={closePreview}
         />
       )}

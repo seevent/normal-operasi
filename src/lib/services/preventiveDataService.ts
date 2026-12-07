@@ -58,13 +58,13 @@ export async function fetchServerClock(): Promise<ServerClock> {
   };
 }
 
-/** Log foto untuk kunci periode berjalan (maks 3 x jumlah aset baris). */
+/** Log foto untuk kunci periode berjalan (maks 3 periode x jumlah aset x 10 foto; satu foto per baris log). */
 export async function fetchPhotoLog(keys: PeriodKeys): Promise<PhotoLogRow[]> {
   const { data, error } = await supabase
     .from('preventive_photo_log')
-    .select('period,equipment_number,period_key,secure_url,cloudinary_version,uploaded_at')
+    .select('period,equipment_number,period_key,photo_index,secure_url,cloudinary_version,uploaded_at')
     .in('period_key', [keys.DAILY, keys.WEEKLY, keys.MONTHLY])
-    .limit(5000);
+    .limit(10000);
   if (error) throw new Error('Status foto tidak dapat dimuat.');
   return (data ?? []) as PhotoLogRow[];
 }

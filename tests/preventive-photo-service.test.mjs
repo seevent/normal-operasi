@@ -12,6 +12,7 @@ const TICKET = {
   publicId: `PRIMA/PREVENTIVE/MAINTENANCE/DAILY/X-RAY KABIN/${EQ}_20261020`,
   assetFolder: 'PRIMA/PREVENTIVE/MAINTENANCE/DAILY/X-RAY KABIN',
   periodKey: '2026-10-20',
+  photoIndex: 3,
   overwrite: true,
   invalidate: true,
 };
@@ -33,7 +34,7 @@ function makeDeps(over = {}) {
     confirm: async (input) => {
       log.push('confirm');
       deps.confirmInput = input;
-      return { ok: true, periodKey: '2026-10-20', version: 1790000005, secureUrl: 'https://res.cloudinary.com/wha6e7fj/image/upload/v1790000005/x.jpg' };
+      return { ok: true, periodKey: '2026-10-20', photoIndex: 3, version: 1790000005, secureUrl: 'https://res.cloudinary.com/wha6e7fj/image/upload/v1790000005/x.jpg' };
     },
     fetch: async (url, init) => {
       log.push('upload');
@@ -61,7 +62,7 @@ test('alur sukses: kompres -> tiket -> unggah langsung ke Cloudinary -> konfirma
   assert.deepEqual(deps.log, ['compress', 'ticket', 'upload', 'confirm']);
   assert.equal(result.ok, true);
   assert.deepEqual(deps.ticketInput, { period: 'DAILY', equipmentNumber: EQ });
-  assert.deepEqual(deps.confirmInput, { period: 'DAILY', equipmentNumber: EQ, version: 1790000005 });
+  assert.deepEqual(deps.confirmInput, { period: 'DAILY', equipmentNumber: EQ, version: 1790000005, photoIndex: 3 }, 'nomor foto dari tiket ikut dikonfirmasi');
 });
 
 test('form unggah memuat tepat parameter yang ditandatangani + file, api_key, signature', async () => {

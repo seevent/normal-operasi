@@ -17,6 +17,7 @@ interface TicketInput {
 
 interface ConfirmInput extends TicketInput {
   version: number;
+  photoIndex?: number;
 }
 
 const serverDeps = () => ({

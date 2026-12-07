@@ -10,7 +10,7 @@
 // Status "tersimpan" di UI hanya berasal dari hasil langkah 2.
 
 import { createHash } from 'node:crypto';
-import { MAX_PHOTO_BYTES, MAX_PHOTO_EDGE, PERIOD_CODE, PREVENTIVE_PERIODS } from '../data/preventiveTypes.ts';
+import { MAX_PHOTO_BYTES, MAX_PHOTO_EDGE, MAX_PHOTOS_PER_ASSET, PERIOD_CODE, PREVENTIVE_PERIODS } from '../data/preventiveTypes.ts';
 import type { ConfirmResult, PreventivePeriod, UploadTicket } from '../data/preventiveTypes.ts';
 import { buildFolder, buildPublicId, isValidEquipmentNumber, periodKey } from '../utils/preventivePeriod.ts';
 
@@ -21,7 +21,8 @@ export type PreventiveErrorCode =
   | 'not_scheduled'
   | 'upstream'
   | 'verify_failed'
-  | 'record_failed';
+  | 'record_failed'
+  | 'photo_limit';
 
 export class PreventiveServerError extends Error {
   readonly code: PreventiveErrorCode;
@@ -146,6 +147,29 @@ const loadAsset = async (deps: ServerDeps, cfg: Config, period: PreventivePeriod
   return row.asset_type;
 };
 
+/** Nomor foto yang sudah tercatat untuk peralatan ini pada periode berjalan. */
+const loadUsedIndexes = async (deps: ServerDeps, cfg: Config, period: PreventivePeriod, equipmentNumber: string, key: string): Promise<number[]> => {
+  const url =
+    `${cfg.supabaseUrl}/rest/v1/preventive_photo_log` +
+    `?period=eq.${period}&equipment_number=eq.${encodeURIComponent(equipmentNumber)}&period_key=eq.${key}&select=photo_index`;
+  const res = await callUpstream(deps, url, { headers: supabaseHeaders(cfg.serviceKey) }, 'Database');
+  if (!res.ok) throw new PreventiveServerError('upstream', 'Daftar foto tidak dapat dibaca. Coba lagi.');
+  let rows: unknown;
+  try {
+    rows = await res.json();
+  } catch {
+    throw new PreventiveServerError('upstream', 'Balasan database tidak dapat dibaca.');
+  }
+  if (!Array.isArray(rows)) throw new PreventiveServerError('upstream', 'Balasan database tidak dapat dibaca.');
+  return rows.map((r) => Number((r as { photo_index?: unknown }).photo_index)).filter((n) => Number.isInteger(n));
+};
+
+/** Nomor foto terkecil yang belum terpakai; null bila batas tercapai. */
+export const nextFreePhotoIndex = (used: number[]): number | null => {
+  for (let i = 1; i <= MAX_PHOTOS_PER_ASSET; i++) if (!used.includes(i)) return i;
+  return null;
+};
+
 export const createUploadTicket = async (
   input: { period: unknown; equipmentNumber: unknown },
   deps: ServerDeps,
@@ -156,7 +180,12 @@ export const createUploadTicket = async (
 
   const now = deps.now();
   const key = periodKey(period, now);
-  const publicId = buildPublicId(period, assetType, equipmentNumber, key);
+  // Server yang memilih nomor foto (bukan klien) agar foto yang sudah ada, termasuk dari perangkat lain, tidak tertimpa.
+  const photoIndex = nextFreePhotoIndex(await loadUsedIndexes(deps, cfg, period, equipmentNumber, key));
+  if (photoIndex === null) {
+    throw new PreventiveServerError('photo_limit', `Batas ${MAX_PHOTOS_PER_ASSET} foto per peralatan pada periode ini sudah tercapai.`);
+  }
+  const publicId = buildPublicId(period, assetType, equipmentNumber, key, photoIndex);
   const assetFolder = buildFolder(period, assetType);
   const timestamp = Math.floor(now.getTime() / 1000);
 
@@ -174,6 +203,7 @@ export const createUploadTicket = async (
     publicId,
     assetFolder,
     periodKey: key,
+    photoIndex,
     overwrite: true,
     invalidate: true,
   };
@@ -191,13 +221,18 @@ interface CloudinaryResource {
 }
 
 export const confirmUpload = async (
-  input: { period: unknown; equipmentNumber: unknown; version: unknown },
+  input: { period: unknown; equipmentNumber: unknown; version: unknown; photoIndex?: unknown },
   deps: ServerDeps,
 ): Promise<ConfirmResult> => {
   const { period, equipmentNumber } = validateInput(input.period, input.equipmentNumber);
   const version = input.version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0) {
     throw new PreventiveServerError('bad_request', 'Versi foto tidak valid.');
+  }
+  // Klien lama tidak mengirim nomor foto: dianggap foto ke-1.
+  const photoIndex = input.photoIndex === undefined ? 1 : input.photoIndex;
+  if (typeof photoIndex !== 'number' || !Number.isInteger(photoIndex) || photoIndex < 1 || photoIndex > MAX_PHOTOS_PER_ASSET) {
+    throw new PreventiveServerError('bad_request', 'Nomor foto tidak valid.');
   }
   const cfg = readConfig(deps.env);
   const assetType = await loadAsset(deps, cfg, period, equipmentNumber);
@@ -206,7 +241,7 @@ export const confirmUpload = async (
   // public_id yang dicari tidak ada -> foto tidak pernah salah dicatat ke periode baru.
   const now = deps.now();
   const key = periodKey(period, now);
-  const publicId = buildPublicId(period, assetType, equipmentNumber, key);
+  const publicId = buildPublicId(period, assetType, equipmentNumber, key, photoIndex);
   const assetFolder = buildFolder(period, assetType);
 
   const encodedPath = publicId.split('/').map(encodeURIComponent).join('/');
@@ -260,7 +295,7 @@ export const confirmUpload = async (
     {
       method: 'POST',
       headers: { ...supabaseHeaders(cfg.serviceKey), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_period: period, p_equipment: equipmentNumber, p_version: version, p_secure_url: secureUrl }),
+      body: JSON.stringify({ p_period: period, p_equipment: equipmentNumber, p_version: version, p_secure_url: secureUrl, p_index: photoIndex }),
     },
     'Database',
   );
@@ -268,5 +303,5 @@ export const confirmUpload = async (
     throw new PreventiveServerError('record_failed', 'Foto terunggah tetapi gagal dicatat. Coba lagi.');
   }
 
-  return { ok: true, periodKey: key, version, secureUrl };
+  return { ok: true, periodKey: key, photoIndex, version, secureUrl };
 };

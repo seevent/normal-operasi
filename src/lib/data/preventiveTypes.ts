@@ -54,6 +54,9 @@ export const PHOTO_JPEG_QUALITY = 0.8;
 /** Batas atas ukuran berkas hasil kompresi yang diterima server (byte). Foto 1280 px kualitas 0.8 biasanya 150-500 KB. */
 export const MAX_PHOTO_BYTES = 2_000_000;
 
+/** Foto per peralatan per periode. Satu foto sudah cukup untuk status "Tersimpan"; sisanya tambahan opsional. */
+export const MAX_PHOTOS_PER_ASSET = 10;
+
 // ---- Kontrak server function (dipakai bersama oleh klien dan server; tanpa rahasia) ----
 
 export interface UploadTicket {
@@ -65,6 +68,8 @@ export interface UploadTicket {
   publicId: string;
   assetFolder: string;
   periodKey: string;
+  /** Nomor foto (1..MAX_PHOTOS_PER_ASSET) yang dipilih server: nomor terkecil yang belum terpakai. */
+  photoIndex: number;
   overwrite: true;
   invalidate: true;
 }
@@ -72,6 +77,7 @@ export interface UploadTicket {
 export interface ConfirmResult {
   ok: true;
   periodKey: string;
+  photoIndex: number;
   version: number;
   secureUrl: string;
 }
