@@ -100,7 +100,7 @@ export const TabPreventive: React.FC = () => {
   const sync = useMemo(() => lastSyncInfo(assets, Date.now() + clockOffsetMs), [assets, clockOffsetMs]);
 
   const typeLabel = (assetType: string) => ASSET_TYPE_LABEL[assetType as PreventiveAssetType] ?? assetType;
-  // Access Control System tetap per jenis lalu lokasi; peralatan pemeriksaan per tempat lalu jenis.
+  // Access Control System tetap per jenis lalu lokasi; peralatan pemeriksaan per tempat, satu daftar berurutan per line.
   const buildCards = useCallback((query: string, filter: StatusFilter): CardGroup[] => {
     const statusFor = makeStatusFor(period);
     const options = { query, filter };
@@ -120,8 +120,8 @@ export const TabPreventive: React.FC = () => {
         title: p.location,
         total: p.total,
         saved: p.saved,
-        sectionKind: 'jenis' as const,
-        sections: p.types.map((t) => ({ key: t.assetType, label: typeLabel(t.assetType), total: t.total, saved: t.saved, assets: t.assets })),
+        sectionKind: 'line' as const,
+        sections: [{ key: p.location, label: p.location, total: p.total, saved: p.saved, assets: p.assets }],
       })),
     ];
   }, [assets, period, makeStatusFor]);

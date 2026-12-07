@@ -1,7 +1,7 @@
 // src/lib/utils/preventiveGrouping.ts
 // Pengelompokan, pencarian, dan filter daftar aset tab Preventive:
 //   - Access Control System: tipe aset -> lokasi -> aset (groupAssets).
-//   - Peralatan pemeriksaan (X-Ray, WTMD, ETD, HHMD, Body Scanner): tempat -> tipe aset -> aset (groupAssetsByPlace).
+//   - Peralatan pemeriksaan (X-Ray, WTMD, ETD, HHMD, Body Scanner): tempat -> aset, diurutkan per line (groupAssetsByPlace).
 //   - Aset di gudang (location_override = 'Gudang'): tidak dihitung preventif, tampil di area tersendiri (groupWarehouse).
 // Modul murni agar bisa diuji langsung.
 
@@ -175,23 +175,65 @@ const comparePlace = (a: string, b: string): number => {
   return placeRank(a) - placeRank(b) || collator.compare(a, b);
 };
 
-export interface PlaceTypeSection {
-  assetType: string;
-  /** Jumlah aset jenis ini di tempat ini pada periode terpilih (tidak terpengaruh pencarian/filter). */
+export interface PlaceGroup {
+  location: string;
+  /** Jumlah aset tempat ini pada periode terpilih (tidak terpengaruh pencarian/filter). */
   total: number;
   saved: number;
-  /** Aset yang lolos pencarian dan filter. */
+  /** Aset yang lolos pencarian dan filter, berurutan per line (lihat compareByLine). */
   assets: PreventiveAsset[];
 }
 
-export interface PlaceGroup {
-  location: string;
-  total: number;
-  saved: number;
-  types: PlaceTypeSection[];
-}
+/**
+ * Urutan jenis di dalam satu line: X-Ray, WTMD / Body Scanner, HHMD, ETD.
+ * Contoh urutan tampil: X-Ray 1, WTMD 1, HHMD 1, X-Ray 2, Body Scanner 2, HHMD 2, ETD 2.
+ */
+export const LINE_TYPE_ORDER = [
+  'X-RAY KABIN',
+  'X-RAY BAGASI',
+  'WALK THROUGH METAL DETECTOR',
+  'BODY SCANNER',
+  'HANDHELD METAL DETECTOR',
+  'ETD DESKTOP',
+] as const;
 
-/** Peralatan pemeriksaan per tempat: tempat -> tipe aset -> aset. Access Control System tidak termasuk. */
+const lineTypeRank = (assetType: string): number => {
+  const i = (LINE_TYPE_ORDER as readonly string[]).indexOf(assetType);
+  return i === -1 ? LINE_TYPE_ORDER.length : i;
+};
+
+/**
+ * Nomor line dari nama aset di PRIMA, mis. "X-Ray Kabin PSCP D No.2" -> [2],
+ * "X-Ray Bagasi HBSCP 2.5" -> [2, 5], "X-Ray Bagasi Breakdown Umrah Belt 15" -> [15].
+ * null bila nama tidak memuat nomor (mis. "ETD Desktop PSCP 2D").
+ */
+export const lineNumber = (name: string): number[] | null => {
+  const no = name.match(/\bNo\.?\s*(\d+)/i);
+  if (no) return [Number(no[1])];
+  const belt = name.match(/\bBelt\s*(\d+)/i);
+  if (belt) return [Number(belt[1])];
+  const dotted = name.match(/\b(\d+)\.(\d+)\s*$/);
+  if (dotted) return [Number(dotted[1]), Number(dotted[2])];
+  return null;
+};
+
+const compareLineNumber = (a: number[] | null, b: number[] | null): number => {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1; // tanpa nomor di akhir
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+};
+
+/** Urut per line (nomor kecil dulu), lalu jenis dalam line itu, lalu nama dan nomor equipment. */
+export const compareByLine = (x: PreventiveAsset, y: PreventiveAsset): number =>
+  compareLineNumber(lineNumber(x.name), lineNumber(y.name)) ||
+  lineTypeRank(x.assetType) - lineTypeRank(y.assetType) ||
+  collator.compare(x.name, y.name) ||
+  x.equipmentNumber.localeCompare(y.equipmentNumber);
+
+/** Peralatan pemeriksaan per tempat, aset diurutkan per line. Access Control System tidak termasuk. */
 export const groupAssetsByPlace = (
   assets: PreventiveAsset[],
   period: PreventivePeriod,
@@ -199,15 +241,13 @@ export const groupAssetsByPlace = (
   options: GroupOptions,
 ): PlaceGroup[] => {
   const q = options.query.trim().toLowerCase();
-  const byPlace = new Map<string, Map<string, { all: PreventiveAsset[]; visible: PreventiveAsset[] }>>();
+  const byPlace = new Map<string, { all: PreventiveAsset[]; visible: PreventiveAsset[] }>();
 
   for (const asset of countedAssetsForPeriod(assets, period)) {
     if (!isPlaceAssetType(asset.assetType)) continue;
     const place = canonicalPlace(effectiveLocation(asset));
-    let typeMap = byPlace.get(place);
-    if (!typeMap) byPlace.set(place, (typeMap = new Map()));
-    let bucket = typeMap.get(asset.assetType);
-    if (!bucket) typeMap.set(asset.assetType, (bucket = { all: [], visible: [] }));
+    let bucket = byPlace.get(place);
+    if (!bucket) byPlace.set(place, (bucket = { all: [], visible: [] }));
     bucket.all.push(asset);
     if ((q === '' || matchesQuery(asset, q)) && matchesFilter(statusOf(asset), options.filter)) {
       bucket.visible.push(asset);
@@ -215,26 +255,14 @@ export const groupAssetsByPlace = (
   }
 
   const places: PlaceGroup[] = [];
-  for (const [location, typeMap] of byPlace) {
-    const types: PlaceTypeSection[] = [];
-    let total = 0;
-    let saved = 0;
-    for (const [assetType, bucket] of typeMap) {
-      const typeSaved = bucket.all.filter((a) => statusOf(a) === 'saved').length;
-      total += bucket.all.length;
-      saved += typeSaved;
-      if (bucket.visible.length === 0) continue;
-      types.push({
-        assetType,
-        total: bucket.all.length,
-        saved: typeSaved,
-        assets: [...bucket.visible].sort((x, y) => collator.compare(x.name, y.name) || x.equipmentNumber.localeCompare(y.equipmentNumber)),
-      });
-    }
-    if (types.length === 0) continue;
-    const order = PLACE_ASSET_TYPES as readonly string[];
-    types.sort((x, y) => order.indexOf(x.assetType) - order.indexOf(y.assetType));
-    places.push({ location, total, saved, types });
+  for (const [location, bucket] of byPlace) {
+    if (bucket.visible.length === 0) continue;
+    places.push({
+      location,
+      total: bucket.all.length,
+      saved: bucket.all.filter((a) => statusOf(a) === 'saved').length,
+      assets: [...bucket.visible].sort(compareByLine),
+    });
   }
 
   return places.sort((x, y) => comparePlace(x.location, y.location));

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, ChevronDown, Images, MapPin, ScanLine } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Images, MapPin } from 'lucide-react';
 import type { PreventivePeriod } from '../../../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
 import { rowKey } from '../../../lib/utils/preventiveStatus';
@@ -16,14 +16,14 @@ export interface CardSection {
 
 /**
  * Satu kartu yang bisa dibuka/tutup. Access Control System: judul jenis, bagian per lokasi.
- * Peralatan pemeriksaan: judul tempat, bagian per jenis peralatan.
+ * Peralatan pemeriksaan: judul tempat, satu daftar aset berurutan per line (tanpa judul bagian).
  */
 export interface CardGroup {
   key: string;
   title: string;
   total: number;
   saved: number;
-  sectionKind: 'lokasi' | 'jenis';
+  sectionKind: 'lokasi' | 'line';
   sections: CardSection[];
 }
 
@@ -53,7 +53,6 @@ export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onTo
   const label = group.title;
   const complete = group.total > 0 && group.saved === group.total;
   const panelId = `prev-${period}-${group.key.replace(/[^A-Za-z0-9]+/g, '-')}`;
-  const SectionIcon = group.sectionKind === 'lokasi' ? MapPin : ScanLine;
 
   return (
     <section className="rounded-2xl border border-slate-300 bg-white shadow-sm overflow-hidden">
@@ -110,15 +109,17 @@ export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onTo
           )}
           {group.sections.map((loc) => (
             <div key={loc.key}>
-              <div className="flex items-center justify-between gap-2 bg-blue-50/70 px-3.5 py-1.5 border-b border-slate-200">
-                <h4 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-blue-900 min-w-0">
-                  <SectionIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{loc.label}</span>
-                </h4>
-                <span className="text-[11px] font-bold tabular-nums text-blue-900 shrink-0">
-                  {loc.saved}/{loc.total}
-                </span>
-              </div>
+              {group.sectionKind === 'lokasi' && (
+                <div className="flex items-center justify-between gap-2 bg-blue-50/70 px-3.5 py-1.5 border-b border-slate-200">
+                  <h4 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-blue-900 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{loc.label}</span>
+                  </h4>
+                  <span className="text-[11px] font-bold tabular-nums text-blue-900 shrink-0">
+                    {loc.saved}/{loc.total}
+                  </span>
+                </div>
+              )}
               <ul>
                 {loc.assets.map((asset) => {
                   const k = rowKey(period, asset.equipmentNumber);
