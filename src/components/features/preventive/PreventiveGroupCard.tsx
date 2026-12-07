@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, ChevronDown, Images, MapPin } from 'lucide-react';
-import { groupRowId } from '../../../lib/utils/preventiveGroups';
+import { groupPseudoAsset } from '../../../lib/utils/preventiveGroups';
 import type { PreventiveGroup } from '../../../lib/utils/preventiveGroups';
 import type { PreventivePeriod } from '../../../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
@@ -37,6 +37,8 @@ interface Props {
   open: boolean;
   onToggle: (assetType: string) => void;
   statusFor: (asset: PreventiveAsset) => RowStatus;
+  /** true bila aset berstatus Tersimpan hanya karena foto group asset-nya (tanpa foto sendiri). */
+  viaGroupFor?: (asset: PreventiveAsset) => boolean;
   saved: Record<string, SavedEntry>;
   locals: Record<string, LocalEntry>;
   warnings: Record<string, string>;
@@ -69,7 +71,8 @@ interface GroupPhotoProps {
 
 /**
  * Foto untuk group asset itu sendiri (bukan per peralatan di dalamnya). Hanya group yang sudah punya QR code;
- * server dan database menolak foto group tanpa QR. Tidak dihitung dalam angka tersimpan/total peralatan.
+ * server dan database menolak foto group tanpa QR. Foto group periode berjalan menjadikan setiap anggota group
+ * yang belum punya foto sendiri "Tersimpan" (lewat foto group).
  */
 const GroupPhotoSection: React.FC<GroupPhotoProps> = ({ period, info, qrUrl, statusFor, saved, locals, warnings, disabled, onPick, onRetry, onDeletePhotos, hidden }) => {
   if (hidden) return null;
@@ -81,14 +84,7 @@ const GroupPhotoSection: React.FC<GroupPhotoProps> = ({ period, info, qrUrl, sta
     );
   }
   // Baris foto group memakai pseudo-peralatan agar unggah, Retry, batas foto, dan hapus foto sama persis dengan peralatan.
-  const pseudo: PreventiveAsset = {
-    equipmentNumber: groupRowId(info.id),
-    name: `Foto group ${info.name}`,
-    assetType: 'GROUP',
-    locationGroup: info.name,
-    periods: [],
-    active: true,
-  };
+  const pseudo: PreventiveAsset = groupPseudoAsset(info);
   const k = rowKey(period, pseudo.equipmentNumber);
   return (
     <ul className="border-b border-slate-200 bg-slate-50/60" data-testid="preventive-group-photo">
@@ -111,7 +107,7 @@ const GroupPhotoSection: React.FC<GroupPhotoProps> = ({ period, info, qrUrl, sta
 
 const percent = (saved: number, total: number): number => (total === 0 ? 0 : Math.round((saved / total) * 100));
 
-export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onToggle, statusFor, saved, locals, warnings, qrUrls, disabled, onPick, onRetry, onDeletePhotos, selection, onBulkPick }) => {
+export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onToggle, statusFor, viaGroupFor, saved, locals, warnings, qrUrls, disabled, onPick, onRetry, onDeletePhotos, selection, onBulkPick }) => {
   const label = group.title;
   const complete = group.total > 0 && group.saved === group.total;
   const panelId = `prev-${period}-${group.key.replace(/[^A-Za-z0-9]+/g, '-')}`;
@@ -206,6 +202,7 @@ export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onTo
                       key={asset.equipmentNumber}
                       asset={asset}
                       status={statusFor(asset)}
+                      viaGroup={viaGroupFor?.(asset)}
                       local={locals[k]}
                       saved={saved[k]}
                       qrUrl={qrUrls[asset.equipmentNumber]}

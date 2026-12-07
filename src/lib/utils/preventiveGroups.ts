@@ -77,3 +77,16 @@ export const groupIdFromRowId = (value: string): string | null => {
   const id = value.slice(GROUP_ROW_PREFIX.length);
   return isValidGroupId(id) ? id : null;
 };
+
+/**
+ * Baris foto group sebagai pseudo-peralatan (nomor equipment GRP:{id}), agar unggah, Retry, batas foto, dan hapus foto
+ * sama persis dengan peralatan. Dipakai kartu group di tab Preventive dan kiriman kolase Storing.
+ */
+export const groupPseudoAsset = (group: Pick<PreventiveGroup, 'id' | 'name'>) => ({
+  equipmentNumber: groupRowId(group.id),
+  name: `Foto group ${group.name}`,
+  assetType: 'GROUP',
+  locationGroup: group.name,
+  periods: [] as string[],
+  active: true,
+});

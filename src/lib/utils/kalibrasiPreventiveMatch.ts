@@ -135,6 +135,8 @@ interface AliasRule {
   map?: Readonly<Record<string, string>>;
   /** PRIMA tidak memakai nomor untuk aset ini (satu aset per tempat). */
   noNumber?: boolean;
+  /** Nomor lama di PRIMA, dipakai hanya bila nomor yang sama (titik) belum ada; untuk masa peralihan ganti nama aset. */
+  legacyMap?: Readonly<Record<string, string>>;
 }
 
 const ALIAS_RULES: readonly AliasRule[] = [
@@ -147,8 +149,9 @@ const ALIAS_RULES: readonly AliasRule[] = [
   { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL UMRAH', place: 'RED LANE NO.2 ARR UMRAH', titik: ['2'], noNumber: true },
   // X-Ray Conveyor Belt 15 / 16 = "Breakdown Umrah Belt 15 / 16" (belt 11-14 tidak punya aset Preventive).
   { jenis: 'X-Ray', lokasi: 'X-RAY CONVEYOR BELT', place: 'BREAKDOWN UMRAH', titik: ['15', '16'], map: { '15': 'BELT 15', '16': 'BELT 16' } },
-  // Body Scanner PSCP Umrah titik 5 / 7 = No.4 / No.6 di PRIMA (titik 2 = No.2).
-  { jenis: 'Body Scanner', lokasi: 'PSCP UMRAH', place: 'PSCP UMRAH', titik: ['5', '7'], map: { '5': '4', '7': '6' } },
+  // Body Scanner PSCP Umrah titik 5 / 7 = No.5 / No.7, sama dengan OPTIMA. Aset ini dulu bernama No.4 / No.6
+  // (ganti nama: migrasi 20261207150000); selama nama lama masih ada, titik 5 / 7 tetap jatuh ke aset yang sama.
+  { jenis: 'Body Scanner', lokasi: 'PSCP UMRAH', place: 'PSCP UMRAH', titik: ['5', '7'], legacyMap: { '5': '4', '7': '6' } },
 ];
 
 /**
@@ -168,11 +171,11 @@ const AC_PLACE_ALIAS: Readonly<Record<string, string>> = {
 };
 
 /** Tempat + nomor aset PRIMA untuk lokasi dan titik di form Kalibrasi. number null = tanpa nomor. */
-const resolveTarget = (jenis: string, lokasi: string, titik: string): { place: string; number: string | null } => {
+const resolveTarget = (jenis: string, lokasi: string, titik: string): { place: string; number: string | null; legacyNumber: string | null } => {
   const place = normalizePlace(lokasi);
   const rule = ALIAS_RULES.find((r) => r.jenis === jenis && r.lokasi === place && (!r.titik || r.titik.includes(titik)));
-  if (!rule) return { place, number: titik };
-  return { place: rule.place, number: rule.noNumber ? null : (rule.map?.[titik] ?? titik) };
+  if (!rule) return { place, number: titik, legacyNumber: null };
+  return { place: rule.place, number: rule.noNumber ? null : (rule.map?.[titik] ?? titik), legacyNumber: rule.legacyMap?.[titik] ?? null };
 };
 
 /** Semua tempat PRIMA untuk "semua titik" di satu lokasi: tempat itu sendiri ditambah tempat alias-nya. */
@@ -265,7 +268,8 @@ export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
         }
         const target = resolveTarget(jenis, entry.lokasi1 ?? '', titik);
         const here = ofJenis.filter((p) => p.place === target.place);
-        const exact = target.number === null ? [] : here.filter((p) => p.number === target.number);
+        let exact = target.number === null ? [] : here.filter((p) => p.number === target.number);
+        if (exact.length === 0 && target.legacyNumber) exact = here.filter((p) => p.number === target.legacyNumber);
         if (exact.length > 0) {
           take(exact);
         } else if (here.length === 1 && here[0].number === null) {

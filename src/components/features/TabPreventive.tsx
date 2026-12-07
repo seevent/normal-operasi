@@ -8,7 +8,7 @@ import { nextResetAt } from '../../lib/utils/preventivePeriod';
 import { formatSyncAge, formatSyncTime, lastSyncInfo } from '../../lib/utils/preventiveSync';
 import { photoDateWarning } from '../../lib/utils/photoExif';
 import type { LocalEntry, SavedEntry } from '../../lib/utils/preventiveStatus';
-import { statusOf, usePreventiveStore } from '../../store/usePreventiveStore';
+import { assetStatusOf, statusOf, usePreventiveStore } from '../../store/usePreventiveStore';
 import { fetchPreventiveQrCodes } from '../../lib/services/preventiveDataService';
 import { PreventiveGroupCard } from './preventive/PreventiveGroupCard';
 import type { CardGroup } from './preventive/PreventiveGroupCard';
@@ -89,7 +89,9 @@ export const TabPreventive: React.FC = () => {
 
   // ---- Turunan data ----
   const state = useMemo(() => ({ keys, saved, locals }), [keys, saved, locals]);
-  const makeStatusFor = useCallback((p: PreventivePeriod) => (a: PreventiveAsset): RowStatus => statusOf(state, p, a.equipmentNumber), [state]);
+  // Anggota group asset ikut "Tersimpan" bila foto group periode berjalan ada (foto sendiri tetap didahulukan).
+  const makeStatusFor = useCallback((p: PreventivePeriod) => (a: PreventiveAsset): RowStatus => statusOf(state, p, a.equipmentNumber, a.groupId), [state]);
+  const viaGroupFor = useCallback((a: PreventiveAsset): boolean => assetStatusOf(state, period, a.equipmentNumber, a.groupId).via === 'group', [state, period]);
 
   const summaries = useMemo(
     () => Object.fromEntries(PREVENTIVE_PERIODS.map((p) => [p, summarize(assets, p, makeStatusFor(p))])) as Record<PreventivePeriod, ReturnType<typeof summarize>>,
@@ -100,14 +102,15 @@ export const TabPreventive: React.FC = () => {
   const sync = useMemo(() => lastSyncInfo(assets, Date.now() + clockOffsetMs), [assets, clockOffsetMs]);
 
   const typeLabel = (assetType: string) => ASSET_TYPE_LABEL[assetType as PreventiveAssetType] ?? assetType;
-  // Access Control System per group asset OPTIMA (Terminal D/E/F, Breakdown & Lift); aset ACS yang tidak cocok group mana pun
-  // tetap per jenis lalu lokasi. Peralatan pemeriksaan per tempat, satu daftar berurutan per line.
+  // Kartu per group asset OPTIMA (Access Control Terminal D/E/F, Breakdown & Lift, PSCP D, HBSCP 1.1 - 2.3, T2 CUSTOM, ...).
+  // Aset tanpa group: Access Control per jenis lalu lokasi; peralatan pemeriksaan per tempat, berurutan per line.
   const buildCards = useCallback((query: string, filter: StatusFilter): CardGroup[] => {
     const statusFor = makeStatusFor(period);
     const options = { query, filter };
     const byGroupAsset = groupAssetsByGroupAsset(assets, period, statusFor, options, assetGroups);
     const byType = groupAssets(assets.filter((a) => !isPlaceAssetType(a.assetType) && !isGroupedAsset(a, assetGroups)), period, statusFor, options);
-    const byPlace = groupAssetsByPlace(assets, period, statusFor, options);
+    // Peralatan pemeriksaan yang sudah masuk group asset tampil di kartu group-nya; sisanya tetap per tempat.
+    const byPlace = groupAssetsByPlace(assets.filter((a) => !isGroupedAsset(a, assetGroups)), period, statusFor, options);
     return [
       ...byGroupAsset.map((g) => ({
         key: `grup:${g.group.id}`,
@@ -418,6 +421,7 @@ export const TabPreventive: React.FC = () => {
               open={isOpen(g.key)}
               onToggle={toggle}
               statusFor={statusFor}
+              viaGroupFor={viaGroupFor}
               saved={currentSaved}
               locals={currentLocals}
               warnings={warnings}

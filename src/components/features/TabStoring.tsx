@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Calendar, AlertCircle, Share2, CheckCircle, FileText, User, RefreshCw } from 'lucide-react';
 import { MonitorSearchIcon } from '../shared/MonitorSearchIcon';
-import { useAppStore } from '../../store/useAppStore';
+import { sayPet, useAppStore } from '../../store/useAppStore';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { PhotoUploader, Photo } from '../shared/PhotoUploader';
 import { getStoringValidLocations, getGeneralLokasiOptions, getAcNomorOptions, checkNeedsStoringSupervisorAvsec, getStoringSupervisorLocations } from '../../lib/utils/locationRules';
@@ -17,6 +17,9 @@ import { formatLokasi, normalizeLokasi } from '../../lib/utils/lokasiFormat';
 import { validateStoring } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
+import { StoringPreventivePreview } from './storing/StoringPreventivePreview';
+import { usePreventiveStore } from '../../store/usePreventiveStore';
+import { sendStoringCollageToPreventive } from '../../lib/services/storingPreventiveSync';
 
 export const TabStoring: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -45,6 +48,16 @@ export const TabStoring: React.FC = () => {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [autoCollageFile, setAutoCollageFile] = useState<File | null>(null);
   const [collageAnnotation, setCollageAnnotation] = useState<any>(undefined);
+
+  // Daftar aset & group Preventive dipakai untuk pratinjau & pengiriman kolase ke foto group Preventive Daily.
+  React.useEffect(() => {
+    if (usePreventiveStore.getState().loadState === 'idle') void usePreventiveStore.getState().refresh();
+  }, []);
+  const preventiveForm = React.useMemo(
+    () => ({ peralatan: storingData.peralatan, acLokasi: storingData.acLokasi, acNomor: storingData.acNomor }),
+    [storingData.peralatan, storingData.acLokasi, storingData.acNomor],
+  );
+  const hasImagePhoto = photos.some((p) => !p.file?.type?.startsWith('video/'));
 
   const photosRef = React.useRef(photos);
   photosRef.current = photos;
@@ -298,6 +311,35 @@ export const TabStoring: React.FC = () => {
         });
       } catch (dbErr) {
         console.error("Gagal menyimpan data storing ke database:", dbErr);
+      }
+
+      // Kolase Storing -> foto group Preventive Daily untuk tiap group asset yang tersentuh laporan.
+      try {
+        const res = await sendStoringCollageToPreventive({
+          form: { peralatan: storingData.peralatan, acLokasi: storingData.acLokasi, acNomor: storingData.acNomor },
+          penempatan: useMasterDataStore.getState().penempatanData || [],
+          tanggal: storingData.tanggal,
+          jam: storingData.waktuSelesai || storingData.waktuMulai,
+          collage: generatedCollageFile,
+        });
+        const noQr = res.plan?.noQr.map((t) => t.group.name) ?? [];
+        if (res.skipped) {
+          if (res.plan && (res.plan.targets.length > 0 || noQr.length > 0)) {
+            sayPet(`Kolase Storing tidak dikirim ke Preventive: ${res.skipped}${noQr.length > 0 ? ` (${noQr.join(', ')})` : ''}`, 'warning');
+          }
+        } else {
+          const names = (list: { name: string }[]) => list.map((g) => g.name).join(', ');
+          if (res.failed.length > 0) {
+            sayPet(`Foto group Preventive Daily gagal: ${names(res.failed)}. Ulangi dari tab Preventive (tombol Retry).`, 'error');
+          }
+          if (res.saved.length > 0) {
+            sayPet(`Kolase Storing tersimpan sebagai foto group Preventive Daily: ${names(res.saved)}.`, 'success');
+          }
+          if (noQr.length > 0) sayPet(`Dilewati, group belum punya QR code: ${noQr.join(', ')}.`, 'warning');
+        }
+      } catch (err) {
+        console.error('Gagal mengirim kolase Storing ke Preventive:', err);
+        sayPet('Kolase Storing gagal dikirim ke Preventive.', 'error');
       }
 
       saveStoringToChecklistSync({
@@ -570,6 +612,8 @@ export const TabStoring: React.FC = () => {
           setCollageAnnotation(annotation);
         }} 
       />
+
+      <StoringPreventivePreview form={preventiveForm} hasPhoto={hasImagePhoto} />
 
       <div className="flex flex-col sm:flex-row gap-4 mt-8">
         <button

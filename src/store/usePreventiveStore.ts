@@ -9,8 +9,9 @@ import type { PreventiveGroup } from '../lib/utils/preventiveGroups';
 import { createLimiter, isHeicLike } from '../lib/utils/preventiveImage';
 import { EXIF_READ_BYTES, exifStrippedFor, isAppleMobile, photoDateWarning, readExifTakenAt, whatsappNameRange } from '../lib/utils/photoExif';
 import { nextResetAt } from '../lib/utils/preventivePeriod';
-import { buildSavedMap, deletedMarkKey, deriveStatus, dropDeletedPhotos, mergeSavedEntries, pruneStaleLocals, removeSavedPhotos, rowKey } from '../lib/utils/preventiveStatus';
-import type { DeletedPhotoMarks, LocalEntry, PeriodKeys, SavedEntry } from '../lib/utils/preventiveStatus';
+import { buildSavedMap, deletedMarkKey, deriveAssetStatus, dropDeletedPhotos, mergeSavedEntries, pruneStaleLocals, removeSavedPhotos, rowKey } from '../lib/utils/preventiveStatus';
+import type { DeletedPhotoMarks, LocalEntry, PeriodKeys, SavedEntry, SavedVia } from '../lib/utils/preventiveStatus';
+import { groupRowId } from '../lib/utils/preventiveGroups';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -47,11 +48,24 @@ let refreshInFlight: Promise<void> | null = null;
 /** Kompresi foto berat di memori ponsel dan jaringan lapangan tidak stabil: maksimal 2 foto diproses bersamaan. */
 const limitUploads = createLimiter(2);
 
-export const statusOf = (s: Pick<PreventiveState, 'keys' | 'saved' | 'locals'>, period: PreventivePeriod, equipmentNumber: string): RowStatus => {
-  if (!s.keys) return 'idle';
+/**
+ * Status satu baris. Untuk aset anggota group asset (`groupId`), foto group periode berjalan juga menjadikannya
+ * "Tersimpan" (lihat deriveAssetStatus); baris foto group sendiri (GRP:{id}) dipanggil tanpa groupId.
+ */
+export const assetStatusOf = (
+  s: Pick<PreventiveState, 'keys' | 'saved' | 'locals'>,
+  period: PreventivePeriod,
+  equipmentNumber: string,
+  groupId?: string | null,
+): { status: RowStatus; via: SavedVia } => {
+  if (!s.keys) return { status: 'idle', via: null };
   const k = rowKey(period, equipmentNumber);
-  return deriveStatus(s.locals[k], s.saved[k], s.keys[period]);
+  const group = groupId ? s.saved[rowKey(period, groupRowId(groupId))] : undefined;
+  return deriveAssetStatus(s.locals[k], s.saved[k], group, s.keys[period]);
 };
+
+export const statusOf = (s: Pick<PreventiveState, 'keys' | 'saved' | 'locals'>, period: PreventivePeriod, equipmentNumber: string, groupId?: string | null): RowStatus =>
+  assetStatusOf(s, period, equipmentNumber, groupId).status;
 
 export const usePreventiveStore = create<PreventiveState>((set, get) => ({
   assets: [],
