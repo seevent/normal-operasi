@@ -2,6 +2,38 @@
 
 Status: **usulan, belum diterapkan.** Screenshot mockup: `assets/2026-12-07-storing-preventive-daily/`.
 
+## Revisi v3 (keputusan pengguna, 7 Des 2026) — melengkapi v2
+
+Keputusan pengguna:
+1. **Opsi A**: dibuat group per tempat untuk peralatan non-Access Control. QR group dibuat pengguna nanti.
+2. **Foto group menjadikan tiap aset anggotanya "Tersimpan".**
+
+Screenshot: `v3-1-tab-data-group-per-tempat.png`, `v3-2-tersimpan-lewat-foto-group.png`, `v3-3-storing-dan-dampak-prima.png`.
+
+### Fakta tambahan yang dicek
+
+| Fakta | Sumber |
+|---|---|
+| Pengelola group di tab Data menyembunyikan peralatan tempat dari daftar anggota (`.filter((a) => !isPlaceAssetType(a.assetType))`). | `PreventiveGroupManager.tsx` baris 301 |
+| Status aset saat ini hanya dari foto aset itu sendiri (`deriveStatus(locals[k], saved[k], key)`). | `usePreventiveStore.ts` baris 50–54, `preventiveStatus.ts` baris 52–61 |
+| **8 skill PRIMA/Optima** (5 Daily: daily-submit, daily-start, daily-start-submit, daily-start-tanpa-login, evidence-t2; 3 Weekly: weekly-start, weekly-start-submit, weekly-submit) menyebut `preventive_photo_log`; 0 skill menyebut `preventive_group`. Isi `prima-preventive-daily-evidence-t2` dibaca: memilih aset dari `preventive_photo_log` dan mengambil evidence dari file `DAILY/{TIPE}/{ESE…}_{YYYYMMDD}.jpg`. 7 skill lain hanya dicek lewat grep (belum dibaca isinya). | `~/.claude/skills/synced/*/SKILL.md` (grep) |
+| Jumlah anggota bila group dibentuk per tempat sesuai PRIMA: PSCP E 16 (termasuk ETD), PSCP D 16, SSCP F 4. | `prima_assets` (nama aset) |
+
+### Perubahan desain v3
+
+1. **Group untuk peralatan tempat.** Pengelola group di tab Data juga menampilkan X-Ray, WTMD, HHMD, ETD, Body Scanner. Group baru dibuat lewat tab Data (bukan migrasi data otomatis), lalu QR diunggah pengguna. Tanpa QR, slot foto group nonaktif dan Storing melewati group itu dengan pesan (server memang menolak).
+2. **Tampilan tab Preventive.** Untuk group yang anggotanya peralatan tempat: kartu tetap berbentuk kartu tempat (urut per line seperti sekarang), ditambah baris "Foto group" di atas. *Ini keputusan saya* agar urutan per line tidak hilang; pengguna bisa mengoreksi.
+3. **Status "Tersimpan lewat foto group".** Aset tanpa foto sendiri dianggap tersimpan bila group-nya punya foto pada periode berjalan. Ditampilkan beda tipis ("lewat foto group") agar terlihat sumbernya. Foto sendiri selalu didahulukan. Foto group dihapus → status kembali dihitung ulang.
+4. **Semua anggota group ikut Tersimpan**, termasuk peralatan yang tidak dicentang di form Storing (mis. ETD di PSCP E). Ini akibat langsung keputusan no. 2.
+5. Aturan v2 lain tetap: kolase seperti sekarang, unggah di latar belakang setelah share, periode tutup → tidak dikirim.
+
+### Keputusan v3 yang masih milik pengguna
+
+**Dampak ke pengisian PRIMA/Optima.** Aset "Tersimpan lewat foto group" tidak punya baris di `preventive_photo_log` maupun file per aset, sehingga skill PRIMA yang ada akan menganggapnya **belum upload** dan tidak mengerjakannya. Pilihan:
+- **P1. Ubah skill PRIMA** (di luar repo ini): aset tanpa foto sendiri tetapi group-nya punya foto hari itu → dikerjakan dengan evidence foto group (`preventive_group_photo_log.secure_url`). Satu unggahan per Storing. Usulan saya.
+- **P2. Salin foto group ke tiap aset** saat diunggah (server menulis berkas `{ESE…}_{tanggal}` + baris log per aset). Skill PRIMA tidak berubah, tetapi PSCP E = 16 berkas tambahan di Cloudinary per Storing, dan perlu server function baru.
+- **P3. Biarkan**: status di aplikasi saja; pengisian Optima untuk aset itu tetap manual.
+
 ## Revisi v2 (arahan pengguna, 7 Des 2026) — menggantikan desain v1 di bawah
 
 Arahan: *foto memakai kolase seperti yang sudah ada; kolase itu masuk ke **foto group asset** Preventive Daily.*

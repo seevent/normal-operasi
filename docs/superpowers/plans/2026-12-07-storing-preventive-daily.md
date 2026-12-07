@@ -1,89 +1,102 @@
-# Storing → Foto Group Preventive Daily — Implementation Plan (v2)
+# Storing → Foto Group Preventive Daily — Implementation Plan (v3)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** belum diterapkan. Menggantikan plan v1 (kamera per aset). Task 6 menunggu keputusan pengguna no. 1 di spec.
+**Status:** belum diterapkan. Menggantikan plan v1/v2. Task 8 menunggu keputusan pengguna P1/P2/P3 (spec, "Revisi v3").
 
-**Goal:** Kolase Storing Access Control otomatis tersimpan sebagai foto group asset Preventive Daily untuk tiap group yang disentuh laporan itu.
+**Goal:** Kolase Storing tersimpan sebagai foto group Preventive Daily untuk tiap group yang tersentuh laporan, dan foto group menjadikan setiap aset anggotanya "Tersimpan". Group bisa dibuat untuk peralatan tempat (PSCP, SSCP, HBSCP, dst.).
 
-**Architecture:** Fungsi murni menurunkan group tujuan dari form Storing (pencocok `matchKalibrasiToPreventive` → `group_id` aset).
-Layanan baru meniru `kalibrasiPreventiveSync.ts`: refresh store, cek periode, lalu `usePreventiveStore.upload('DAILY', barisSemuGroup, kolase)`.
-Dipanggil dari blok latar belakang `handleStoringSubmit`, setelah kolase jadi.
+**Architecture:**
+- Group tujuan diturunkan dari aset yang cocok (`matchKalibrasiToPreventive`) → `groupId` aset; tidak ada peta lokasi→group yang ditulis tangan.
+- Status aset = foto sendiri, atau foto group pada periode berjalan (fungsi murni baru di `preventiveStatus.ts`).
+- Unggah memakai `usePreventiveStore.upload('DAILY', groupPseudoAsset(g), kolase)`; tidak ada server function baru.
 
-**Tech Stack:** React 19 + TypeScript, Zustand (`usePreventiveStore`), `node --test`.
+**Tech Stack:** React 19 + TypeScript, Zustand, Supabase (baca saja), `node --test`.
 
-**Spec:** `docs/superpowers/specs/2026-12-07-storing-preventive-daily-design.md` (bagian "Revisi v2")
+**Spec:** `docs/superpowers/specs/2026-12-07-storing-preventive-daily-design.md` (Revisi v3 + v2)
 
 ## Global Constraints
 
-- `navigator.share` tetap dipanggil seketika; unggah foto group tidak boleh ditunggu sebelum share (`agent.md` 2.7).
-- Satu jalur unggah: `usePreventiveStore.upload`. Tidak ada server function baru.
-- Periode tujuan = `keys.DAILY` dari server; laporan di periode Daily lain → tidak dikirim, pengguna diberi tahu.
-- Format WA (`generateWA_Storing`) dan data `laporan_operasional` tidak berubah.
-- Video tidak dikirim ke Preventive.
+- `navigator.share` dipanggil seketika; unggah foto group di latar belakang (`agent.md` 2.7).
+- Group tanpa QR: dilewati dengan pesan, bukan galat (server menolak foto group tanpa QR).
+- Periode tujuan = `keys.DAILY` server; laporan dari periode Daily yang sudah tutup tidak dikirim.
+- Format WA dan `laporan_operasional` tidak berubah. Video tidak dikirim.
+- Aset di gudang tidak dihitung (`countedAssetsForPeriod`).
 
 ## Review Focus
 
-- Laporan yang menyentuh 2 group mengunggah ke keduanya, tidak dobel ke group yang sama (Task 1 test).
-- Group tanpa QR dilewati dengan alasan, bukan galat (Task 1 test).
-- Batas 10 foto/group: kegagalan tampil di maskot, foto lain tetap jalan (Task 3).
-- Storing shift malam dikirim setelah 07.00 → tidak masuk ke hari berikutnya (Task 2 test).
+- Foto sendiri selalu didahulukan atas foto group; status "lewat foto group" hanya bila aset tidak punya foto sendiri (Task 1 test).
+- Foto group periode kemarin tidak membuat aset hari ini Tersimpan (Task 1 test).
+- Hapus foto group terakhir → aset anggota kembali "Belum" (Task 1 test, QA).
+- Angka ringkasan tab Preventive (total/tersimpan/filter "Belum") ikut aturan baru (Task 3).
+- Kartu peralatan tempat yang punya group tetap urut per line (Task 3).
 
 ---
 
-### Task 1: Group tujuan dari form Storing (fungsi murni)
+### Task 1: Status lewat foto group (fungsi murni)
+
+**Files:**
+- Modify: `src/lib/utils/preventiveStatus.ts`
+- Modify: `src/store/usePreventiveStore.ts` (`statusOf` menerima `groupId` aset)
+- Test: `tests/preventive-status.test.mjs`
+
+- [ ] Test: aset tanpa foto + group tersimpan hari ini → `'saved'` dan `via: 'group'`; aset punya foto sendiri → `via: 'self'`; group tersimpan kemarin → `'idle'`; aset tanpa group → perilaku lama.
+- [ ] Implementasi `deriveAssetStatus(own, groupSaved, key)`; `statusOf(state, period, asset)` memakai `rowKey(period, groupRowId(asset.groupId))`.
+
+### Task 2: Group untuk peralatan tempat
+
+**Files:**
+- Modify: `src/lib/utils/preventiveGrouping.ts` (`isGroupedAsset` tidak lagi mengecualikan tipe tempat; tambah `groupForPlaceCard`)
+- Modify: `src/components/features/preventive-assets/PreventiveGroupManager.tsx` (hapus saringan baris 301)
+- Test: `tests/preventive-group-asset.test.mjs`, `tests/preventive-place-grouping.test.mjs`
+
+- [ ] Test: aset tempat dengan `groupId` tetap muncul di kartu tempatnya (urut per line), dan kartu itu membawa info group bila **semua** aset di kartu satu group; bila campur, kartu tidak membawa group (dilaporkan di tab Data).
+- [ ] Test regresi: 4 group Access Control tetap tampil sama.
+
+### Task 3: Tampilan tab Preventive
+
+**Files:**
+- Modify: `src/components/features/TabPreventive.tsx`, `preventive/PreventiveGroupCard.tsx`, `preventive/PreventiveAssetRow.tsx`
+- Modify: `src/lib/utils/preventiveGroups.ts` (pindahkan objek `pseudo` menjadi `groupPseudoAsset(group)`)
+
+- [ ] Baris "Foto group" muncul di kartu tempat yang punya group (layar `v3-2`).
+- [ ] Baris aset yang tersimpan lewat group: thumbnail foto group, label "lewat foto group".
+- [ ] `summarize` dan filter memakai status baru.
+
+### Task 4: Group tujuan dari form Storing (fungsi murni)
 
 **Files:**
 - Create: `src/lib/utils/storingPreventiveGroups.ts`
 - Test: `tests/storing-preventive-groups.test.mjs`
 
-- [ ] Test dulu, memakai nama aset dan group nyata (`prima_assets`, `preventive_groups`):
-  - Access Control @ Aviobridge D, BL D, Breakdown D, Lift D → [TERMINAL D, BREAKDOWN & LIFT].
-  - Access Control @ Rampout F, Arrival F → [TERMINAL F].
-  - Access Control @ Ruang Monitoring E1 → [BREAKDOWN & LIFT].
-  - Access Control @ HBSCP Umrah, Breakdown Umrah → [BREAKDOWN & LIFT] (satu kali saja).
-  - X-Ray, WTMD @ PSCP E → [] (bukan group; ditangani Task 6).
-  - Group dengan `qrPublicId: null` → masuk daftar `skipped` dengan alasan "belum punya QR".
-- [ ] Implementasi `storingGroupTargets(form, assets, groups)` → `{ groups: PreventiveGroup[]; skipped: {group, reason}[] }`:
-  aset cocok = `matchKalibrasiToPreventive([{ peralatan, acLokasi }], countedAssetsForPeriod(assets,'DAILY'))`; ambil `groupId` unik; urutkan menurut `sortOrder`.
-- [ ] `storingDailyKey(tanggal, jam)` meniru `kalibrasiMonthlyKey` dengan `periodKey('DAILY', …)`; test: `('2026-12-06','23:30')`→`2026-12-06`, `('2026-12-07','06:30')`→`2026-12-06`, `('2026-12-07','07:00')`→`2026-12-07`.
+- [ ] Test dengan data nyata: AC @ Aviobridge D, BL D, Breakdown D, Lift D → [TERMINAL D, BREAKDOWN & LIFT]; AC @ HBSCP Umrah, Breakdown Umrah → [BREAKDOWN & LIFT] sekali; X-Ray, WTMD @ PSCP E dengan group PSCP E (fixture) → [PSCP E]; group tanpa QR → `skipped`.
+- [ ] `expandStoringNomor` untuk `1.1-1.6`, `2,4,6`, `1-7`, `11-14`; Access Control menyaring nomor sendiri (pencocok lama mengabaikan nomor AC).
+- [ ] `storingDailyKey(tanggal, jam)`: `('2026-12-06','23:30')`→`2026-12-06`, `('2026-12-07','06:30')`→`2026-12-06`, `('2026-12-07','07:00')`→`2026-12-07`.
 
-### Task 2: Baris semu group dipakai bersama
+### Task 5: Layanan kirim kolase
 
 **Files:**
-- Modify: `src/lib/utils/preventiveGroups.ts` (tambah `groupPseudoAsset(group)`)
-- Modify: `src/components/features/preventive/PreventiveGroupCard.tsx` (pakai helper itu, tanpa ubah perilaku)
-- Test: `tests/preventive-group.test.mjs` (tambah kasus helper)
+- Create: `src/lib/services/storingPreventiveSync.ts` (pola `kalibrasiPreventiveSync.ts`)
 
-- [ ] Pindahkan objek `pseudo` dari `GroupPhotoSection` ke helper; tab Preventive dan Storing memakai helper yang sama sehingga kunci baris (`rowKey('DAILY', 'GRP:{id}')`) identik.
+- [ ] refresh store → cek periode → `upload('DAILY', groupPseudoAsset(g), kolase)` per group → `{ skipped, groups, saved, failed }`.
 
-### Task 3: Layanan kirim kolase ke foto group
+### Task 6: Pasang di tab Storing
 
 **Files:**
-- Create: `src/lib/services/storingPreventiveSync.ts`
-- Test: lewat Task 1 (logika murni); layanan diuji di QA (Task 5).
-
-- [ ] `sendStoringCollageToPreventiveGroups({ form, tanggal, jam, file })`, pola sama dengan `sendKalibrasiPhotosToPreventive`:
-  refresh store → `keys` → bila `storingDailyKey !== keys.DAILY` return `skipped` → untuk tiap group: `upload('DAILY', groupPseudoAsset(g), file)`, hitung tersimpan dari bertambahnya `saved[k].photos.length`.
-- [ ] Return `{ skipped, groups, saved, failed }`.
-
-### Task 4: Pasang di tab Storing
-
-**Files:**
-- Create: `src/components/features/storing/StoringPreventiveGroupPreview.tsx` (meniru `KalibrasiPreventivePreview.tsx`)
+- Create: `src/components/features/storing/StoringPreventiveGroupPreview.tsx`
 - Modify: `src/components/features/TabStoring.tsx`
 
-- [ ] Muat store saat mount (seperti `TabKalibrasi.tsx` baris 30–32).
-- [ ] Tampilkan preview (layar `v2-1`) di bawah `LiveCollagePreview` bila ada group tujuan.
-- [ ] Di blok `(async () => { … })()` `handleStoringSubmit`: setelah unggah Cloudinary lama, bila `generatedCollageFile` ada dan berupa gambar, panggil layanan Task 3, lalu `sayPet` sesuai hasil (berhasil / dilewati karena periode / gagal + "Retry dari tab Preventive").
+- [ ] Preview group tujuan + jumlah aset yang akan Tersimpan + group yang dilewati (layar `v3-3` A).
+- [ ] Panggil layanan Task 5 di blok latar belakang `handleStoringSubmit` setelah `generatedCollageFile` siap; hasil lewat `sayPet`.
 
-### Task 5: Verifikasi
+### Task 7: Verifikasi
 
 - [ ] `node --test` lulus; `npm run build` berhasil.
-- [ ] QA di HP: Storing AC @ Aviobridge D + Lift D dengan 3 foto → share WA terbuka seketika; tab Preventive menampilkan foto di "Foto group … TERMINAL D" dan "… BREAKDOWN & LIFT".
-- [ ] Cek di database: `select group_id, photo_index from preventive_group_photo_log where period='DAILY' and period_key = <hari itu>` → 1 baris per group.
-- [ ] Matikan jaringan saat share → maskot memberi tahu gagal; Retry dari tab Preventive berhasil.
+- [ ] QA HP: Storing AC Terminal D → baris foto group Terminal D tersimpan, 17 aset berstatus Tersimpan (lewat foto group).
+- [ ] Buat group PSCP E di tab Data tanpa QR → Storing PSCP E: WA terkirim, group dilewati dengan pesan.
+- [ ] Database: `preventive_group_photo_log` 1 baris per group untuk `period_key` hari itu.
 
-### Task 6: Storing non-Access Control — menunggu keputusan pengguna (spec v2, keputusan no. 1)
+### Task 8: Pengisian PRIMA/Optima — menunggu keputusan P1/P2/P3
 
-- [ ] Opsi A (group per tempat), B (kolase ke tiap aset), atau C (tidak dikirim). Rancang task setelah dipilih.
+- [ ] P1: draf perubahan query di skill PRIMA (union `preventive_photo_log` dengan anggota group dari `preventive_group_photo_log`, evidence = `secure_url` foto group). Skill ada di luar repo; pengguna yang memperbarui.
+- [ ] P2 / P3: rancang setelah dipilih.
