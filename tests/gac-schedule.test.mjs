@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   mapExcelLocationToSupabase,
+  expandScheduleRow,
   buildRencanaKegiatan,
   rencanaKegiatanBase,
   RENCANA_KEGIATAN_DASAR,
@@ -134,4 +135,26 @@ test('Tab Data: Upload Jadwal GAC berada di bawah Upload Jadwal PM; Kehadiran me
   const kehadiran = readProjectFile('src/components/features/TabKehadiran.tsx');
   assert.match(kehadiran, /from\('jadwal_gac'\)/);
   assert.match(kehadiran, /buildRencanaKegiatan\(RENCANA_KEGIATAN_DASAR, activePm, targetShiftCode === 'PS', activeGac\)/);
+});
+
+const AC = 'Access Control Honeywell';
+const acPlaces = (lokasi) => expandScheduleRow(lokasi, AC).map(e => (e.titik === '-' ? e.lokasi : `${e.lokasi} ${e.titik}`));
+
+test('Access Control Honeywell: lokasi Rampout, Avio, BL per terminal ikut baris Excel, tanpa nomor titik', () => {
+  assert.deepEqual(acPlaces('Rampout D, Avio D, BL D, Server D & F'), ['Rampout D', 'Aviobridge D', 'BL D', 'Server Access']);
+  assert.deepEqual(acPlaces('Rampout E, Avio E, BL E, Ruang Monitoring E1'), ['Rampout E', 'Aviobridge E', 'BL E', 'Ruang Monitoring E1 PC Access D dan E']);
+  assert.deepEqual(acPlaces('Rampout F, Avio F, BL F, Arrival F1, F6 & F7'), ['Rampout F', 'Aviobridge F', 'BL F', 'Arrival F 1']);
+});
+
+test('Access Control Honeywell: baris Breakdown & Lift memuat semua lokasi di Excel', () => {
+  const expected = [
+    'Breakdown D', 'Breakdown E1', 'Breakdown E2', 'Breakdown F', 'Breakdown Umrah',
+    'Lift D', 'Lift F',
+    'Lift Difable D', 'Lift Difable E', 'Lift Difable F',
+    'HBS Umrah', 'Mainframe E', 'Ruang Server F'
+  ];
+  const text = 'Breakdown (D, E1, E2, F, Umrah), Lift (D,F), Lift Difable (D,E,F), HBS Umrah, Mainframe E, Ruang Server F';
+  assert.deepEqual(acPlaces(text), expected);
+  // Ejaan "Umroh" di Excel diperlakukan sama.
+  assert.deepEqual(acPlaces(text.replace(/Umrah/g, 'Umroh')), expected);
 });

@@ -99,33 +99,37 @@ export function mapExcelLocationToSupabase(locRaw: string, merkRaw: string): Arr
     return [{ lokasi: 'Arrival F', titik: '-' }];
   }
 
-  // 9. Access Control Honeywell
+  // 9. Access Control Honeywell: lokasi per baris Excel, tanpa nomor titik Rampout / Aviobridge / BL
   if (mUpper.includes('HONEYWELL') || mUpper.includes('ACCESS CONTROL')) {
     if (lUpper.includes('BREAKDOWN') && lUpper.includes('LIFT')) {
       return [
-        { lokasi: 'Breakdown E1', titik: '-' },
-        { lokasi: 'Lift Difable E', titik: '-' },
-        { lokasi: 'Mainframe E', titik: '-' }
-      ];
+        'Breakdown D', 'Breakdown E1', 'Breakdown E2', 'Breakdown F', 'Breakdown Umrah',
+        'Lift D', 'Lift F',
+        'Lift Difable D', 'Lift Difable E', 'Lift Difable F',
+        'HBS Umrah', 'Mainframe E', 'Ruang Server F'
+      ].map(lokasi => ({ lokasi, titik: '-' }));
     }
     if (lUpper.includes('RAMPOUT D')) {
       return [
-        { lokasi: 'Rampout D', titik: '2' },
-        { lokasi: 'Aviobridge D', titik: '1' },
+        { lokasi: 'Rampout D', titik: '-' },
+        { lokasi: 'Aviobridge D', titik: '-' },
+        { lokasi: 'BL D', titik: '-' },
         { lokasi: 'Server Access', titik: '-' }
       ];
     }
     if (lUpper.includes('RAMPOUT E')) {
       return [
-        { lokasi: 'Rampout E', titik: '2' },
-        { lokasi: 'Aviobridge E', titik: '1' },
+        { lokasi: 'Rampout E', titik: '-' },
+        { lokasi: 'Aviobridge E', titik: '-' },
+        { lokasi: 'BL E', titik: '-' },
         { lokasi: 'Ruang Monitoring E1', titik: 'PC Access D dan E' }
       ];
     }
     if (lUpper.includes('RAMPOUT F')) {
       return [
-        { lokasi: 'Rampout F', titik: '1' },
-        { lokasi: 'Aviobridge F', titik: '1' },
+        { lokasi: 'Rampout F', titik: '-' },
+        { lokasi: 'Aviobridge F', titik: '-' },
+        { lokasi: 'BL F', titik: '-' },
         { lokasi: 'Arrival F', titik: '1' }
       ];
     }
