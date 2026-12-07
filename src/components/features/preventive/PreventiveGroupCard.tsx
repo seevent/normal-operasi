@@ -15,15 +15,15 @@ export interface CardSection {
 }
 
 /**
- * Satu kartu yang bisa dibuka/tutup. Access Control System: judul jenis, bagian per lokasi.
- * Peralatan pemeriksaan: judul tempat, satu daftar aset berurutan per line (tanpa judul bagian).
+ * Satu kartu yang bisa dibuka/tutup. Kartu 'lokasi': judul jenis, bagian per lokasi.
+ * Kartu 'flat' (group asset Access Control System, peralatan pemeriksaan per tempat): satu daftar aset tanpa judul bagian.
  */
 export interface CardGroup {
   key: string;
   title: string;
   total: number;
   saved: number;
-  sectionKind: 'lokasi' | 'line';
+  sectionKind: 'lokasi' | 'flat';
   sections: CardSection[];
 }
 

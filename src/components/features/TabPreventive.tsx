@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, CalendarClock, Camera, CheckSquare, DatabaseZap, FolderOpen, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { ASSET_TYPE_LABEL, PERIOD_LABEL, PERIOD_RESET_TEXT, PREVENTIVE_PERIODS } from '../../lib/data/preventiveTypes';
 import type { PreventiveAssetType, PreventivePeriod } from '../../lib/data/preventiveTypes';
-import { groupAssets, groupAssetsByPlace, groupWarehouse, isPlaceAssetType, summarize } from '../../lib/utils/preventiveGrouping';
+import { groupAssetName, groupAssets, groupAssetsByGroupAsset, groupAssetsByPlace, groupWarehouse, isPlaceAssetType, summarize } from '../../lib/utils/preventiveGrouping';
 import type { PreventiveAsset, RowStatus, StatusFilter } from '../../lib/utils/preventiveGrouping';
 import { nextResetAt } from '../../lib/utils/preventivePeriod';
 import { formatSyncAge, formatSyncTime, lastSyncInfo } from '../../lib/utils/preventiveSync';
@@ -100,13 +100,23 @@ export const TabPreventive: React.FC = () => {
   const sync = useMemo(() => lastSyncInfo(assets, Date.now() + clockOffsetMs), [assets, clockOffsetMs]);
 
   const typeLabel = (assetType: string) => ASSET_TYPE_LABEL[assetType as PreventiveAssetType] ?? assetType;
-  // Access Control System tetap per jenis lalu lokasi; peralatan pemeriksaan per tempat, satu daftar berurutan per line.
+  // Access Control System per group asset OPTIMA (Terminal D/E/F, Breakdown & Lift); aset ACS yang tidak cocok group mana pun
+  // tetap per jenis lalu lokasi. Peralatan pemeriksaan per tempat, satu daftar berurutan per line.
   const buildCards = useCallback((query: string, filter: StatusFilter): CardGroup[] => {
     const statusFor = makeStatusFor(period);
     const options = { query, filter };
-    const byType = groupAssets(assets.filter((a) => !isPlaceAssetType(a.assetType)), period, statusFor, options);
+    const byGroupAsset = groupAssetsByGroupAsset(assets, period, statusFor, options);
+    const byType = groupAssets(assets.filter((a) => !isPlaceAssetType(a.assetType) && groupAssetName(a) === null), period, statusFor, options);
     const byPlace = groupAssetsByPlace(assets, period, statusFor, options);
     return [
+      ...byGroupAsset.map((g) => ({
+        key: `grup:${g.name}`,
+        title: g.name,
+        total: g.total,
+        saved: g.saved,
+        sectionKind: 'flat' as const,
+        sections: [{ key: g.name, label: g.name, total: g.total, saved: g.saved, assets: g.assets }],
+      })),
       ...byType.map((g) => ({
         key: g.assetType,
         title: typeLabel(g.assetType),
@@ -120,7 +130,7 @@ export const TabPreventive: React.FC = () => {
         title: p.location,
         total: p.total,
         saved: p.saved,
-        sectionKind: 'line' as const,
+        sectionKind: 'flat' as const,
         sections: [{ key: p.location, label: p.location, total: p.total, saved: p.saved, assets: p.assets }],
       })),
     ];

@@ -126,5 +126,6 @@ test('Access Control System tetap dikelompokkan per jenis lalu lokasi (tidak ber
 test('TabPreventive: Access Control memakai pengelompokan lama, peralatan lain per tempat', () => {
   const tab = readFileSync(new URL('../src/components/features/TabPreventive.tsx', import.meta.url), 'utf8');
   assert.match(tab, /groupAssetsByPlace\(/);
-  assert.match(tab, /groupAssets\(assets\.filter\(\(a\) => !isPlaceAssetType\(a\.assetType\)\)/);
+  assert.match(tab, /groupAssets\(assets\.filter\(\(a\) => !isPlaceAssetType\(a\.assetType\) && groupAssetName\(a\) === null\)/);
+  assert.match(tab, /groupAssetsByGroupAsset\(/);
 });
