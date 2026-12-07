@@ -397,8 +397,36 @@ const equipRank = (item: PmItem): number => {
 const locDisplay = (item: PmItem) =>
   item.titik && item.titik !== '-' ? `${item.lokasi} ${item.titik}` : item.lokasi;
 
+// Akhiran area pada nama lokasi: huruf zona D/E/F (boleh diikuti nomor, mis. "E1") atau "Umrah".
+const AREA_SUFFIX = /^(.*\S)\s+([DEF]\d*|Umrah|Umroh)$/;
+
+/**
+ * Lokasi Access Control yang nama depannya sama digabung satu baris: "Breakdown D, E1, E2, F, Umrah",
+ * "Arrival F1, F6, F7". Lokasi yang sendirian tampil apa adanya. Urutan mengikuti lokasi yang sudah diurutkan.
+ */
+const groupAccessControlLocations = (items: PmItem[]): string[] => {
+  const byDisplay = new Map<string, PmItem>();
+  items.forEach(item => byDisplay.set(locDisplay(item), item));
+
+  const groups = new Map<string, { displays: string[]; suffixes: string[] }>();
+  Array.from(byDisplay.keys()).sort(naturalCompare).forEach(display => {
+    const item = byDisplay.get(display)!;
+    const area = item.lokasi.match(AREA_SUFFIX);
+    const titik = item.titik && item.titik !== '-' ? item.titik : '';
+    // Titik bukan angka (mis. teks bebas) tidak digabung.
+    const groupable = area !== null && /^\d*$/.test(titik);
+    const key = groupable ? area[1] : display;
+    if (!groups.has(key)) groups.set(key, { displays: [], suffixes: [] });
+    const group = groups.get(key)!;
+    group.displays.push(display);
+    if (groupable) group.suffixes.push(`${area[2]}${titik}`);
+  });
+
+  return Array.from(groups.entries()).map(([key, g]) => (g.suffixes.length > 1 ? `${key} ${g.suffixes.join(', ')}` : g.displays[0]));
+};
+
 // Satu bagian jadwal: tiap lokasi diikuti peralatannya; Access Control ditaruh di bawah,
-// berupa satu baris "- Access Control" lalu daftar lokasinya. Lokasi diurutkan agar hasil selalu sama.
+// berupa satu baris "- Access Control" lalu daftar lokasinya (nama depan sama digabung). Lokasi diurutkan agar hasil selalu sama.
 const formatPmSection = (header: string, items: PmItem[]): string => {
   const regular = items.filter(item => !isAccessControl(item));
   const accessControl = items.filter(isAccessControl);
@@ -422,7 +450,7 @@ const formatPmSection = (header: string, items: PmItem[]): string => {
   if (accessControl.length > 0) {
     if (regular.length > 0) lines.push('');
     lines.push(`- ${accessControl[0].tipe}`);
-    Array.from(new Set(accessControl.map(locDisplay))).sort(naturalCompare).forEach(loc => lines.push(`📍${loc}`));
+    groupAccessControlLocations(accessControl).forEach(loc => lines.push(`📍${loc}`));
   }
 
   return lines.join('\n');

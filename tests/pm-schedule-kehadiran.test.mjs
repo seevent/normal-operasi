@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { 
   formatPmRencanaKegiatan, 
+  expandScheduleRow,
   filterActivePm,
   parseSheetPm,
   buildRencanaKegiatan,
@@ -280,4 +281,42 @@ test('Laporan Kehadiran WA matches user template', () => {
 test('Rencana Kegiatan tanpa jadwal PM: shift Pagi tetap ada baris PM, shift Malam tidak', () => {
   assert.equal(buildRencanaKegiatan(RENCANA_KEGIATAN_DASAR, [], true), '- Monitoring Operasional\n- Storing Peralatan\n- Preventive Maintenance & Kalibrasi Peralatan');
   assert.equal(buildRencanaKegiatan(RENCANA_KEGIATAN_DASAR, [], false), '- Monitoring Operasional\n- Storing Peralatan');
+});
+
+const acRecords = (...lokasiExcel) =>
+  lokasiExcel.flatMap(l => expandScheduleRow(l, 'Access Control Honeywell')).map(e => ({ ...e, kategori_pm: 'Kalibrasi & PM Bulanan (PS)' }));
+
+test('Jadwal Access Control: lokasi dengan nama depan sama digabung satu baris', () => {
+  const text = formatPmRencanaKegiatan(acRecords(
+    'Breakdown (D, E1, E2, F, Umroh), Lift (D,F), Lift Difable (D,E,F), HBS Umroh, Mainframe E, Ruang Server F',
+    'Rampout D, Avio D, BL D, Server D & F',
+    'Rampout E, Avio E, BL E, Ruang Monitoring E1',
+    'Rampout F, Avio F, BL F, Arrival F1, F6 & F7'
+  ));
+  assert.equal(text, [
+    '*Jadwal Preventive Bulanan :*',
+    '- Access Control',
+    '📍Arrival F1, F6, F7',
+    '📍Aviobridge D, E, F',
+    '📍BL D, E, F',
+    '📍Breakdown D, E1, E2, F, Umrah',
+    '📍HBS Umrah',
+    '📍Lift D, F',
+    '📍Lift Difable D, E, F',
+    '📍Mainframe E',
+    '📍Rampout D, E, F',
+    '📍Ruang Monitoring E1',
+    '📍Ruang Server F',
+    '📍Server Access'
+  ].join('\n'));
+});
+
+test('Jadwal Access Control: lokasi yang sendirian tetap tampil apa adanya; X-Ray tidak digabung', () => {
+  const text = formatPmRencanaKegiatan([
+    ...acRecords('Rampout F, Avio F, BL F, Arrival F1, F6 & F7').filter(r => r.lokasi === 'Arrival F' && r.titik === '6'),
+    { lokasi: 'PSCP D', titik: '3', jenis: 'X-Ray', tipe: 'X-Ray Rapiscan 620DV', kategori_pm: 'PM Mingguan' },
+    { lokasi: 'PSCP E', titik: '5', jenis: 'X-Ray', tipe: 'X-Ray Rapiscan 620DV', kategori_pm: 'PM Mingguan' }
+  ]);
+  assert.match(text, /📍PSCP D 3\n- X-Ray Rapiscan 620DV\n📍PSCP E 5\n- X-Ray Rapiscan 620DV/);
+  assert.match(text, /- Access Control\n📍Arrival F 6$/);
 });
