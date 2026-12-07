@@ -82,6 +82,15 @@ export const groupIdFromRowId = (value: string): string | null => {
  * Baris foto group sebagai pseudo-peralatan (nomor equipment GRP:{id}), agar unggah, Retry, batas foto, dan hapus foto
  * sama persis dengan peralatan. Dipakai kartu group di tab Preventive dan kiriman kolase Storing.
  */
+/**
+ * Tautan "Link Group" di tab Preventive: isi QR group (tautan Group Asset OPTIMA) bila berupa tautan http(s);
+ * null bila QR belum diunggah lewat tab Data atau isinya belum diperiksa (QR bawaan).
+ */
+export const groupLinkUrl = (group: Pick<PreventiveGroup, 'qrTarget'>): string | null => {
+  const target = String(group.qrTarget ?? '').trim();
+  return /^https?:\/\/\S+$/i.test(target) ? target : null;
+};
+
 export const groupPseudoAsset = (group: Pick<PreventiveGroup, 'id' | 'name'>) => ({
   equipmentNumber: groupRowId(group.id),
   name: `Foto group ${group.name}`,

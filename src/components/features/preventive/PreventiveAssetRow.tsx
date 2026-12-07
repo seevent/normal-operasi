@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, FolderOpen, Loader2, Plus, QrCode, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, ExternalLink, FolderOpen, Loader2, Plus, QrCode, RotateCcw, Trash2 } from 'lucide-react';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
 import { MAX_PHOTOS_PER_ASSET } from '../../../lib/data/preventiveTypes';
 import type { LocalEntry, SavedEntry, SavedPhoto } from '../../../lib/utils/preventiveStatus';
@@ -31,6 +31,8 @@ interface Props {
   saved?: SavedEntry;
   /** URL gambar QR code peralatan di Cloudinary (PRIMA/QR CODE); kosong bila belum ada. */
   qrUrl?: string;
+  /** Tautan "Link Group" (isi QR group) di samping QR code; hanya baris foto group. */
+  groupLink?: string | null;
   /** Foto tersimpan, tetapi tanggalnya mencurigakan (hanya peringatan). */
   warning?: string;
   /** Data periode belum dimuat: tombol dinonaktifkan agar foto tidak masuk ke periode yang salah. */
@@ -70,7 +72,7 @@ const Thumb: React.FC<{ url: string; px: number }> = ({ url, px }) => (
   />
 );
 
-const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGroup, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
+const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGroup, local, saved, qrUrl, groupLink, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -162,6 +164,19 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGr
             >
               <QrCode className="w-3 h-3" aria-hidden="true" />
               QR code
+            </a>
+          )}
+          {groupLink && (
+            <a
+              href={groupLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Link Group ${asset.locationGroup || asset.name}, buka OPTIMA di tab baru`}
+              data-testid="preventive-group-link"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 underline-offset-2 hover:underline"
+            >
+              Link Group
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>
           )}
         </div>

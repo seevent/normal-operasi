@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, ChevronDown, Images, MapPin } from 'lucide-react';
-import { groupPseudoAsset } from '../../../lib/utils/preventiveGroups';
+import { groupLinkUrl, groupPseudoAsset } from '../../../lib/utils/preventiveGroups';
 import type { PreventiveGroup } from '../../../lib/utils/preventiveGroups';
 import type { PreventivePeriod } from '../../../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
@@ -95,6 +95,7 @@ const GroupPhotoSection: React.FC<GroupPhotoProps> = ({ period, info, qrUrl, sta
         local={locals[k]}
         saved={saved[k]}
         qrUrl={qrUrl}
+        groupLink={groupLinkUrl(info)}
         warning={warnings[k]}
         disabled={disabled}
         onPick={onPick}
