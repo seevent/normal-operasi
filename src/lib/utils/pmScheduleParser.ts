@@ -99,7 +99,7 @@ export function mapExcelLocationToSupabase(locRaw: string, merkRaw: string): Arr
     return [{ lokasi: 'Arrival F', titik: '-' }];
   }
 
-  // 9. Access Control Honeywell: lokasi per baris Excel, tanpa nomor titik Rampout / Aviobridge / BL
+  // 9. Access Control Honeywell: lokasi per baris Excel, tanpa nomor titik Rampout / Aviobridge / BL; Arrival F titik 1, 6, 7
   if (mUpper.includes('HONEYWELL') || mUpper.includes('ACCESS CONTROL')) {
     if (lUpper.includes('BREAKDOWN') && lUpper.includes('LIFT')) {
       return [
@@ -122,7 +122,7 @@ export function mapExcelLocationToSupabase(locRaw: string, merkRaw: string): Arr
         { lokasi: 'Rampout E', titik: '-' },
         { lokasi: 'Aviobridge E', titik: '-' },
         { lokasi: 'BL E', titik: '-' },
-        { lokasi: 'Ruang Monitoring E1', titik: 'PC Access D dan E' }
+        { lokasi: 'Ruang Monitoring E1', titik: '-' }
       ];
     }
     if (lUpper.includes('RAMPOUT F')) {
@@ -130,7 +130,9 @@ export function mapExcelLocationToSupabase(locRaw: string, merkRaw: string): Arr
         { lokasi: 'Rampout F', titik: '-' },
         { lokasi: 'Aviobridge F', titik: '-' },
         { lokasi: 'BL F', titik: '-' },
-        { lokasi: 'Arrival F', titik: '1' }
+        { lokasi: 'Arrival F', titik: '1' },
+        { lokasi: 'Arrival F', titik: '6' },
+        { lokasi: 'Arrival F', titik: '7' }
       ];
     }
   }

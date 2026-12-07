@@ -142,8 +142,8 @@ const acPlaces = (lokasi) => expandScheduleRow(lokasi, AC).map(e => (e.titik ===
 
 test('Access Control Honeywell: lokasi Rampout, Avio, BL per terminal ikut baris Excel, tanpa nomor titik', () => {
   assert.deepEqual(acPlaces('Rampout D, Avio D, BL D, Server D & F'), ['Rampout D', 'Aviobridge D', 'BL D', 'Server Access']);
-  assert.deepEqual(acPlaces('Rampout E, Avio E, BL E, Ruang Monitoring E1'), ['Rampout E', 'Aviobridge E', 'BL E', 'Ruang Monitoring E1 PC Access D dan E']);
-  assert.deepEqual(acPlaces('Rampout F, Avio F, BL F, Arrival F1, F6 & F7'), ['Rampout F', 'Aviobridge F', 'BL F', 'Arrival F 1']);
+  assert.deepEqual(acPlaces('Rampout E, Avio E, BL E, Ruang Monitoring E1'), ['Rampout E', 'Aviobridge E', 'BL E', 'Ruang Monitoring E1']);
+  assert.deepEqual(acPlaces('Rampout F, Avio F, BL F, Arrival F1, F6 & F7'), ['Rampout F', 'Aviobridge F', 'BL F', 'Arrival F 1', 'Arrival F 6', 'Arrival F 7']);
 });
 
 test('Access Control Honeywell: baris Breakdown & Lift memuat semua lokasi di Excel', () => {
