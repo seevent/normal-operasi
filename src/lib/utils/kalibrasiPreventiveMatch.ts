@@ -1,0 +1,212 @@
+// src/lib/utils/kalibrasiPreventiveMatch.ts
+// Mencocokkan peralatan pada form Kalibrasi (jenis + lokasi + titik dari penempatan_peralatan) dengan aset
+// PRIMA di tab Preventive (prima_assets), agar foto kalibrasi bisa dicatat sebagai foto Preventive MONTHLY.
+//
+// Aturan sengaja ketat: hanya tempat dan nomor yang sama yang dicocokkan. Beda penamaan yang belum terbukti
+// sama (mis. "Lift D" vs "Lift Barang D", "Redline Arrival F 1" vs "Red Lane No.1 Arr F") TIDAK ditebak;
+// dilaporkan sebagai "tidak cocok" agar pengguna tahu fotonya tidak masuk ke aset mana pun.
+// Modul murni agar bisa diuji langsung.
+
+import { periodKey, WIB_OFFSET_HOURS } from './preventivePeriod.ts';
+
+/** Jenis peralatan Kalibrasi -> tipe aset PRIMA. Jenis lain (Extension Conveyor, dst.) tidak ada di Preventive. */
+export const KALIBRASI_JENIS_TO_ASSET_TYPES: Record<string, readonly string[]> = {
+  'X-Ray': ['X-RAY KABIN', 'X-RAY BAGASI'],
+  WTMD: ['WALK THROUGH METAL DETECTOR'],
+  HHMD: ['HANDHELD METAL DETECTOR'],
+  'Body Scanner': ['BODY SCANNER'],
+  ETD: ['ETD DESKTOP'],
+  'Access Control': ['ACCESS CONTROL SYSTEM'],
+};
+
+/** Awalan nama aset PRIMA per tipe; sisa nama adalah tempat (+ nomor). */
+const NAME_PREFIX: Record<string, RegExp> = {
+  'X-RAY KABIN': /^X-Ray\s+Kabin\s+/i,
+  'X-RAY BAGASI': /^X-Ray\s+Bagasi\s+/i,
+  'WALK THROUGH METAL DETECTOR': /^Walk\s+Through\s+Metal\s+Detector\s+/i,
+  'HANDHELD METAL DETECTOR': /^Handheld\s+Metal\s+Detector\s+/i,
+  'BODY SCANNER': /^Body\s+Scanner\s+/i,
+  'ETD DESKTOP': /^ETD\s+Desktop\s+/i,
+  'ACCESS CONTROL SYSTEM': /^Access\s+Control\s+System\s+(?:Pintu\s+)?/i,
+};
+
+/** Model "Semua X-Ray" dsb. berarti tidak memilih model tertentu. Kunci = nama field model di entri Kalibrasi. */
+const MODEL_FIELD: Record<string, string> = {
+  'X-Ray': 'xrayModel',
+  WTMD: 'wtmdModel',
+  HHMD: 'hhmdModel',
+  'Body Scanner': 'bsModel',
+  ETD: 'etdModel',
+};
+
+export interface MatchableAsset {
+  equipmentNumber: string;
+  name: string;
+  assetType: string;
+}
+
+export interface KalibrasiEntryLike {
+  peralatan: string[];
+  lokasi1?: string;
+  lokasi2?: string;
+  acLokasi?: string[];
+  [field: string]: unknown;
+}
+
+/** Bentuk baris penempatan_peralatan seperti di useMasterDataStore.penempatanData. */
+export interface PenempatanLike {
+  lokasi?: { nama?: string | null } | null;
+  titik_lokasi?: { nomor?: string | null } | null;
+  tipe_peralatan?: { nama?: string | null; jenis_peralatan?: { nama?: string | null } | null } | null;
+}
+
+export interface UnmatchedItem {
+  /** Peralatan + lokasi seperti di form Kalibrasi, misal "Body Scanner PSCP Umrah 5". */
+  label: string;
+  reason: string;
+}
+
+export interface KalibrasiMatch<A extends MatchableAsset = MatchableAsset> {
+  assets: A[];
+  unmatched: UnmatchedItem[];
+}
+
+export const REASON_NOT_IN_PREVENTIVE = 'Jenis peralatan ini tidak ada di tab Preventive';
+export const REASON_NO_ASSET = 'Tidak ada aset Preventive dengan tempat/nomor yang sama';
+export const REASON_AMBIGUOUS = 'Ada lebih dari satu aset Preventive tanpa nomor di tempat ini';
+
+/**
+ * Samakan penulisan tempat: huruf besar, "Umroh" -> "Umrah", "PSCP 2D" -> "PSCP D" (PRIMA memakai keduanya untuk
+ * tempat yang sama: "X-Ray Kabin PSCP D No.1" dan "Walk Through Metal Detector PSCP 2D No.1"), "Aviobridge" -> "Avio".
+ */
+export const normalizePlace = (text: string | null | undefined): string =>
+  String(text ?? '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\bUMROH\b/g, 'UMRAH')
+    .replace(/\b(PSCP|SSCP|TRANSFER DESK) 2([DEF])\b/g, '$1 $2')
+    .replace(/\bAVIOBRIDGE\b/g, 'AVIO');
+
+const normalizeNumber = (text: string | null | undefined): string => String(text ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/** Tempat dan nomor dari nama aset PRIMA. nomor null = nama aset tidak memuat nomor. */
+export const parseAssetPlace = (asset: Pick<MatchableAsset, 'name' | 'assetType'>): { place: string; number: string | null } => {
+  const prefix = NAME_PREFIX[asset.assetType];
+  const rest = (prefix ? asset.name.replace(prefix, '') : asset.name).trim();
+  const patterns =
+    asset.assetType === 'ACCESS CONTROL SYSTEM'
+      ? // "Avio D1", "BL E7", "Rampout F2", "Arrival F6". "Breakdown E1" dan "Lift Difable D" adalah nama tempat utuh.
+        [/^((?:Avio|BL|Rampout|Arrival)\s+[DEF])(\d+)$/i]
+      : [/^(.*?)\s+No\.?\s*(\d+)$/i, /^(.*?)\s+(\d+\.\d+)$/, /^(.*?)\s+(Belt\s+\d+)$/i];
+  for (const re of patterns) {
+    const m = rest.match(re);
+    if (m) return { place: normalizePlace(m[1]), number: normalizeNumber(m[2]) };
+  }
+  return { place: normalizePlace(rest), number: null };
+};
+
+const isSpecificModel = (model: unknown): model is string =>
+  typeof model === 'string' && model.trim() !== '' && !model.startsWith('Semua ');
+
+/**
+ * Titik yang dikalibrasi untuk satu jenis. null = semua titik di lokasi itu (titik tidak diisi dan model "Semua ...").
+ * Bila titik kosong tetapi model tertentu dipilih, titik diambil dari penempatan model tersebut di lokasi itu.
+ */
+const titikFor = (jenis: string, entry: KalibrasiEntryLike, penempatan: readonly PenempatanLike[]): string[] | null => {
+  const titik = normalizeNumber(entry.lokasi2);
+  if (titik && titik !== '-') return [titik];
+  const model = entry[MODEL_FIELD[jenis] ?? ''];
+  if (!isSpecificModel(model)) return null;
+  const place = normalizePlace(entry.lokasi1);
+  const found = new Set<string>();
+  for (const p of penempatan) {
+    if (normalizePlace(p.lokasi?.nama) !== place) continue;
+    if ((p.tipe_peralatan?.jenis_peralatan?.nama ?? '').toUpperCase() !== jenis.toUpperCase()) continue;
+    if ((p.tipe_peralatan?.nama ?? '') !== model) continue;
+    const nomor = normalizeNumber(p.titik_lokasi?.nomor);
+    if (!nomor || nomor === '-') return null;
+    found.add(nomor);
+  }
+  return found.size > 0 ? [...found] : null;
+};
+
+const labelOf = (...parts: Array<string | undefined>): string => parts.map((p) => (p ?? '').trim()).filter(Boolean).join(' ');
+
+/**
+ * Aset Preventive yang dikalibrasi menurut entri-entri form Kalibrasi, tanpa duplikat, dalam urutan entri.
+ * `assets` sebaiknya sudah disaring ke aset yang terjadwal Monthly dan tidak di gudang.
+ */
+export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
+  entries: readonly KalibrasiEntryLike[],
+  assets: readonly A[],
+  penempatan: readonly PenempatanLike[] = [],
+): KalibrasiMatch<A> => {
+  const parsed = assets.map((asset) => ({ asset, ...parseAssetPlace(asset) }));
+  const picked = new Map<string, A>();
+  const unmatched: UnmatchedItem[] = [];
+  const seenUnmatched = new Set<string>();
+  const miss = (label: string, reason: string) => {
+    if (seenUnmatched.has(label)) return;
+    seenUnmatched.add(label);
+    unmatched.push({ label, reason });
+  };
+  const take = (list: Array<{ asset: A }>) => list.forEach(({ asset }) => picked.set(asset.equipmentNumber, asset));
+
+  for (const entry of entries) {
+    for (const jenis of entry.peralatan ?? []) {
+      const types = KALIBRASI_JENIS_TO_ASSET_TYPES[jenis];
+      const ofJenis = types ? parsed.filter((p) => types.includes(p.asset.assetType)) : [];
+
+      if (jenis === 'Access Control') {
+        for (const loc of entry.acLokasi ?? []) {
+          const here = ofJenis.filter((p) => p.place === normalizePlace(loc));
+          if (here.length > 0) take(here);
+          else miss(labelOf(jenis, loc), REASON_NO_ASSET);
+        }
+        continue;
+      }
+
+      if (!types) {
+        miss(labelOf(jenis, entry.lokasi1, entry.lokasi2), REASON_NOT_IN_PREVENTIVE);
+        continue;
+      }
+
+      const here = ofJenis.filter((p) => p.place === normalizePlace(entry.lokasi1));
+      const titikList = titikFor(jenis, entry, penempatan);
+      if (titikList === null) {
+        if (here.length > 0) take(here);
+        else miss(labelOf(jenis, entry.lokasi1), REASON_NO_ASSET);
+        continue;
+      }
+      for (const titik of titikList) {
+        const exact = here.filter((p) => p.number === titik);
+        if (exact.length > 0) {
+          take(exact);
+        } else if (here.length === 1 && here[0].number === null) {
+          // Satu-satunya aset jenis ini di tempat itu dan PRIMA tidak memberi nomor (mis. "ETD Desktop PSCP 2D").
+          take(here);
+        } else {
+          const ambiguous = here.length > 1 && here.every((p) => p.number === null);
+          miss(labelOf(jenis, entry.lokasi1, titik), ambiguous ? REASON_AMBIGUOUS : REASON_NO_ASSET);
+        }
+      }
+    }
+  }
+
+  return { assets: [...picked.values()], unmatched };
+};
+
+/**
+ * Kunci periode MONTHLY untuk waktu kalibrasi (tanggal 'YYYY-MM-DD' + jam 'HH:MM' WIB).
+ * Periode Monthly berganti tanggal 1 pukul 07.00 WIB, jadi kalibrasi tanggal 1 pukul 06.00 masih masuk bulan sebelumnya.
+ * null bila tanggal/jam tidak valid.
+ */
+export const kalibrasiMonthlyKey = (tanggal: string, jam: string): string | null => {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tanggal ?? '').trim());
+  const t = /^(\d{1,2}):(\d{2})$/.exec(String(jam ?? '').trim());
+  if (!d || !t) return null;
+  const ms = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]) - WIB_OFFSET_HOURS, Number(t[2]));
+  if (Number.isNaN(ms)) return null;
+  return periodKey('MONTHLY', new Date(ms));
+};

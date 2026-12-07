@@ -15,6 +15,10 @@ import { saveOperationalLog, resolveLogShift } from '../../lib/services/operatio
 import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
 import { KalibrasiParameterFields } from './kalibrasi/KalibrasiParameterFields';
 import { formatLokasi, normalizeLokasi } from '../../lib/utils/lokasiFormat';
+import { KalibrasiPreventivePreview } from './kalibrasi/KalibrasiPreventivePreview';
+import { usePreventiveStore } from '../../store/usePreventiveStore';
+import { sayPet } from '../../store/useAppStore';
+import { sendKalibrasiPhotosToPreventive } from '../../lib/services/kalibrasiPreventiveSync';
 
 export const TabKalibrasi: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -22,6 +26,11 @@ export const TabKalibrasi: React.FC = () => {
   const [showErrors, setShowErrors] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
+
+  // Daftar aset Preventive dipakai untuk pratinjau & pengiriman foto kalibrasi ke Preventive Monthly.
+  React.useEffect(() => {
+    if (usePreventiveStore.getState().loadState === 'idle') void usePreventiveStore.getState().refresh();
+  }, []);
   
   const kalibrasiEquipments = jenisPeralatanData && jenisPeralatanData.length > 0
     ? jenisPeralatanData
@@ -486,6 +495,27 @@ export const TabKalibrasi: React.FC = () => {
       } catch (err) {
         console.error("Gagal menyimpan log kalibrasi ke Supabase:", err);
       }
+
+      // Foto kalibrasi -> foto Preventive MONTHLY untuk tiap aset yang dikalibrasi.
+      try {
+        const res = await sendKalibrasiPhotosToPreventive({
+          entries: kalibrasiEntries,
+          penempatan: useMasterDataStore.getState().penempatanData || [],
+          tanggal: kalibrasiGlobal.tanggal,
+          jam: kalibrasiGlobal.waktuSelesai || kalibrasiGlobal.waktuMulai,
+          files: imageFiles,
+        });
+        if (res.skipped) {
+          if (res.assets.length > 0 || res.unmatched.length > 0) sayPet(`Foto kalibrasi tidak dikirim ke Preventive: ${res.skipped}`, 'warning');
+        } else if (res.failed > 0) {
+          sayPet(`Preventive Monthly: ${res.saved} foto tersimpan, ${res.failed} gagal. Ulangi dari tab Preventive (tombol Retry).`, 'error');
+        } else {
+          sayPet(`Foto kalibrasi tersimpan di Preventive Monthly untuk ${res.assets.length} aset.`, 'success');
+        }
+      } catch (err) {
+        console.error('Gagal mengirim foto kalibrasi ke Preventive:', err);
+        sayPet('Foto kalibrasi gagal dikirim ke Preventive.', 'error');
+      }
     })();
 
     const message = generateWA_Kalibrasi(kalibrasiGlobal, kalibrasiEntries);
@@ -742,6 +772,8 @@ export const TabKalibrasi: React.FC = () => {
                 showErrors={showErrors}
                 handleKalibrasiEntryChange={handleKalibrasiEntryChange}
               />
+
+              <KalibrasiPreventivePreview entry={entry} />
 
             </div>
           );
