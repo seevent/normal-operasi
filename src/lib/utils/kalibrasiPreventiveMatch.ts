@@ -73,6 +73,7 @@ export interface KalibrasiMatch<A extends MatchableAsset = MatchableAsset> {
 
 export const REASON_NOT_IN_PREVENTIVE = 'Jenis peralatan ini tidak ada di tab Preventive';
 export const REASON_NO_ASSET = 'Tidak ada aset Preventive dengan tempat/nomor yang sama';
+export const REASON_NOT_MANAGED = 'Bukan aset yang dikelola, jadi tidak ada di Preventive';
 export const REASON_AMBIGUOUS = 'Ada lebih dari satu aset Preventive tanpa nomor di tempat ini';
 
 /**
@@ -141,13 +142,22 @@ const ALIAS_RULES: readonly AliasRule[] = [
   { jenis: 'X-Ray', lokasi: 'HBSCP', place: 'HBSCP UMRAH', titik: ['2.7', '2.8'] },
   // "Arrival Hall F" = "X-Ray Kabin Arrival F".
   { jenis: 'X-Ray', lokasi: 'ARRIVAL HALL F', place: 'ARRIVAL F', noNumber: true },
-  // Redline Arrival F (titik 1, 2) = Red Lane No.1 Arr F; Redline Arrival Umrah (titik 1, 2) = Red Lane No.2 Arr Umroh.
-  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL F', place: 'RED LANE NO.1 ARR F', noNumber: true },
-  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL UMRAH', place: 'RED LANE NO.2 ARR UMRAH', noNumber: true },
+  // Hanya Redline F titik 1 (= Red Lane No.1 Arr F) dan Redline Umrah titik 2 (= Red Lane No.2 Arr Umroh) yang aset Preventive.
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL F', place: 'RED LANE NO.1 ARR F', titik: ['1'], noNumber: true },
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL UMRAH', place: 'RED LANE NO.2 ARR UMRAH', titik: ['2'], noNumber: true },
   // X-Ray Conveyor Belt 15 / 16 = "Breakdown Umrah Belt 15 / 16" (belt 11-14 tidak punya aset Preventive).
   { jenis: 'X-Ray', lokasi: 'X-RAY CONVEYOR BELT', place: 'BREAKDOWN UMRAH', titik: ['15', '16'], map: { '15': 'BELT 15', '16': 'BELT 16' } },
   // Body Scanner PSCP Umrah titik 5 / 7 = No.4 / No.6 di PRIMA (titik 2 = No.2).
   { jenis: 'Body Scanner', lokasi: 'PSCP UMRAH', place: 'PSCP UMRAH', titik: ['5', '7'], map: { '5': '4', '7': '6' } },
+];
+
+/**
+ * Titik yang dikalibrasi tetapi sengaja bukan aset Preventive (ketetapan pengguna: bukan milik pengelola aset ini):
+ * Redline Arrival F titik 2 dan Redline Arrival Umrah titik 1.
+ */
+const NOT_MANAGED: ReadonlyArray<{ jenis: string; lokasi: string; titik: string }> = [
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL F', titik: '2' },
+  { jenis: 'X-Ray', lokasi: 'REDLINE ARRIVAL UMRAH', titik: '1' },
 ];
 
 /** Access Control: lokasi Kalibrasi -> tempat PRIMA. */
@@ -248,6 +258,11 @@ export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
         continue;
       }
       for (const titik of titikList) {
+        const place = normalizePlace(entry.lokasi1);
+        if (NOT_MANAGED.some((n) => n.jenis === jenis && n.lokasi === place && n.titik === titik)) {
+          miss(labelOf(jenis, entry.lokasi1, titik), REASON_NOT_MANAGED);
+          continue;
+        }
         const target = resolveTarget(jenis, entry.lokasi1 ?? '', titik);
         const here = ofJenis.filter((p) => p.place === target.place);
         const exact = target.number === null ? [] : here.filter((p) => p.number === target.number);

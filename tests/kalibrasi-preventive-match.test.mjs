@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   REASON_AMBIGUOUS,
+  REASON_NOT_MANAGED,
   REASON_NO_ASSET,
   REASON_NOT_IN_PREVENTIVE,
   kalibrasiMonthlyKey,
@@ -141,15 +142,20 @@ test('nama berbeda yang sudah ditetapkan sama dipetakan ke aset PRIMA-nya', () =
   assert.deepEqual(m('X-Ray', 'HBSCP', '2.7'), ['ESE021000074742']); // HBSCP Umrah 2.7
   assert.deepEqual(m('X-Ray', 'Arrival Hall F', '-'), ['ESE011000074771']); // X-Ray Kabin Arrival F
   assert.deepEqual(m('X-Ray', 'Redline Arrival F', '1'), ['ESE021000074746']); // Red Lane No.1 Arr F
-  assert.deepEqual(m('X-Ray', 'Redline Arrival F', '2'), ['ESE021000074746']);
   assert.deepEqual(m('X-Ray', 'X-Ray Conveyor Belt', '15'), ['ESE021000074744']); // Breakdown Umrah Belt 15
 });
 
-test('Redline Arrival Umrah titik 1 dan 2 = Red Lane No.2 Arr Umroh', () => {
+test('Redline: hanya F titik 1 dan Umrah titik 2 yang aset Preventive; F titik 2 dan Umrah titik 1 bukan aset yang dikelola', () => {
   const assets = [...ASSETS, a('ESE021000074747', 'X-RAY BAGASI', 'X-Ray Bagasi Red Lane No.2 Arr Umroh')];
-  for (const t of ['1', '2']) {
-    assert.deepEqual(numbersOf(matchKalibrasiToPreventive([entry(['X-Ray'], 'Redline Arrival Umrah', t)], assets)), ['ESE021000074747']);
-  }
+  const run = (lok, t) => matchKalibrasiToPreventive([entry(['X-Ray'], lok, t)], assets);
+  assert.deepEqual(numbersOf(run('Redline Arrival Umrah', '2')), ['ESE021000074747']);
+  assert.deepEqual(numbersOf(run('Redline Arrival F', '1')), ['ESE021000074746']);
+  assert.deepEqual(numbersOf(run('Redline Arrival Umrah', '1')), []);
+  assert.deepEqual(run('Redline Arrival Umrah', '1').unmatched, [{ label: 'X-Ray Redline Arrival Umrah 1', reason: REASON_NOT_MANAGED }]);
+  assert.deepEqual(numbersOf(run('Redline Arrival F', '2')), []);
+  assert.deepEqual(run('Redline Arrival F', '2').unmatched, [{ label: 'X-Ray Redline Arrival F 2', reason: REASON_NOT_MANAGED }]);
+  // "semua titik" di lokasi Redline tetap memuat satu aset yang ada.
+  assert.deepEqual(numbersOf(run('Redline Arrival Umrah', '')), ['ESE021000074747']);
 });
 
 test('"semua titik" di lokasi beralias ikut memuat aset alias-nya; titik tanpa padanan tetap dilaporkan', () => {
