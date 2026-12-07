@@ -2,6 +2,42 @@
 
 Status: **usulan, belum diterapkan.** Screenshot mockup: `assets/2026-12-07-storing-preventive-daily/`.
 
+## Revisi v2 (arahan pengguna, 7 Des 2026) — menggantikan desain v1 di bawah
+
+Arahan: *foto memakai kolase seperti yang sudah ada; kolase itu masuk ke **foto group asset** Preventive Daily.*
+Desain v1 (kamera per aset) tidak dipakai; disimpan di bawah sebagai catatan.
+
+### Fakta yang dicek untuk v2
+
+| Fakta | Sumber |
+|---|---|
+| Hanya ada **4 group asset**, semuanya Access Control: TERMINAL D (17 aset), TERMINAL E (17), TERMINAL F (24), BREAKDOWN & LIFT (11). Total 69 = seluruh aset Access Control. | `preventive_groups` + `prima_assets.group_id` |
+| Keempat group sudah punya QR (`qr_public_id` terisi), jadi slot foto group aktif. Server menolak foto group tanpa QR. | `preventive_groups`; `preventiveGroup.server.ts` baris 42 |
+| Peralatan tempat (X-Ray Kabin/Bagasi, WTMD, HHMD, ETD, Body Scanner) **sengaja tidak bisa masuk group**: `isGroupedAsset` mengembalikan false untuk tipe ini. | `preventiveGrouping.ts` baris 195–196 |
+| Foto group **tidak dihitung** di angka tersimpan/total aset; aset di dalam group tetap "Belum". | komentar `GroupPhotoSection`, `PreventiveGroupCard.tsx` |
+| Maks 10 foto per group per periode (constraint DB + server). | migrasi `20261207130000_preventive_groups.sql` baris 61; `preventiveGroup.server.ts` baris 70 |
+| `preventive_group_photo_log` masih kosong (fitur foto group belum pernah dipakai). | query `count(*)` |
+| Storing Access Control 23 Nov–7 Des: 0–18 laporan/hari. Per group per tanggal form paling banyak 7 (TERMINAL F) → di bawah batas 10. Catatan: dihitung per tanggal form, bukan per hari operasional 07.00–07.00, jadi angka ini perkiraan. | `laporan_operasional`, pencocokan teks lokasi |
+| Storing non-Access Control (PSCP/SSCP/HBSCP/Transfer Desk/Belt/Redline) ±8–21 laporan/hari — **tidak punya group tujuan**. | `laporan_operasional` |
+
+### Alur v2
+
+1. Form Storing tidak berubah. Kolase dibuat seperti sekarang (`autoCollageFile` / `processPhotosToCollage`; satu foto = foto itu sendiri; video tidak ikut).
+2. Di bawah kolase muncul kotak "Kolase ini juga masuk Preventive Daily" yang menyebut group tujuan dan nomor foto berikutnya (layar `v2-1`).
+3. Saat "Share Storing ke WA": `navigator.share` tetap seketika; di latar belakang (bersama unggah Cloudinary yang sudah ada) kolase diunggah sebagai foto group lewat `usePreventiveStore.upload('DAILY', <baris semu GRP:{id}>, kolase)` — jalur, nama file, batas 10, Retry sama dengan foto group dari tab Preventive.
+4. Satu laporan bisa menyentuh 2 group (mis. Aviobridge D + Lift D → TERMINAL D dan BREAKDOWN & LIFT) → kolase diunggah ke keduanya.
+5. Group ditentukan dari aset yang cocok (pencocok yang sudah ada) → `group_id` aset tersebut. Pemetaan nyata: Aviobridge/BL/Rampout D → TERMINAL D; …E → TERMINAL E; …F dan Arrival F → TERMINAL F; Breakdown, Lift, Lift Difable, Ruang Monitoring E1, HBSCP Umrah → BREAKDOWN & LIFT.
+6. Bila tanggal+pukul selesai Storing ada di periode Daily yang sudah tutup, kolase **tidak** dikirim dan muncul pesan (sama seperti Kalibrasi → Monthly).
+7. Hasil diberitahukan lewat maskot (`sayPet`), dan terlihat di tab Preventive pada baris "Foto group …" (layar `v2-2`).
+
+### Keputusan v2 yang masih milik pengguna
+
+1. **Storing non-Access Control** (layar `v2-3`):
+   - A. Buat group per tempat (PSCP D/E/F/Umrah, SSCP E/F, Transfer Desk D/E, HBSCP, HBSCP Umrah, Breakdown Umrah, Red Lane, Arrival F). Butuh QR per group dan mengubah aturan `isGroupedAsset`; tampilan tab Preventive untuk peralatan tempat ikut berubah.
+   - B. Kolase dikirim ke tiap aset yang cocok (PSCP E = 15 unggahan), seperti mode "1 foto → beberapa" yang sudah ada. Aset langsung terhitung Tersimpan.
+   - C. Tidak dikirim; hanya Storing Access Control.
+2. **Foto group tidak menandai aset sebagai Tersimpan.** Bila Storing seharusnya juga menuntaskan Daily tiap pintu, itu perubahan aturan perhitungan (bukan hanya Storing).
+
 ## Maksud
 
 Teknisi yang melakukan Storing di satu lokasi (mis. PSCP E: X-Ray, WTMD, HHMD, Body Scanner) sekaligus memenuhi
