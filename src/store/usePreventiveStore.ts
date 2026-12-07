@@ -1,14 +1,15 @@
 import { create } from 'zustand';
 import { sayPet } from './useAppStore';
 import { fetchPhotoLog, fetchPreventiveAssets, fetchServerClock } from '../lib/services/preventiveDataService';
+import { deletePreventivePhotosClient } from '../lib/services/preventivePhotoDelete';
 import { PreventiveUploadError, uploadPreventivePhoto } from '../lib/services/preventivePhotoService';
 import type { PreventivePeriod } from '../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../lib/utils/preventiveGrouping';
 import { createLimiter, isHeicLike } from '../lib/utils/preventiveImage';
 import { EXIF_READ_BYTES, exifStrippedFor, isAppleMobile, photoDateWarning, readExifTakenAt, whatsappNameRange } from '../lib/utils/photoExif';
 import { nextResetAt } from '../lib/utils/preventivePeriod';
-import { buildSavedMap, deriveStatus, mergeSavedEntries, pruneStaleLocals, rowKey } from '../lib/utils/preventiveStatus';
-import type { LocalEntry, PeriodKeys, SavedEntry } from '../lib/utils/preventiveStatus';
+import { buildSavedMap, deletedMarkKey, deriveStatus, dropDeletedPhotos, mergeSavedEntries, pruneStaleLocals, removeSavedPhotos, rowKey } from '../lib/utils/preventiveStatus';
+import type { DeletedPhotoMarks, LocalEntry, PeriodKeys, SavedEntry } from '../lib/utils/preventiveStatus';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -28,6 +29,8 @@ interface PreventiveState {
   upload: (period: PreventivePeriod, asset: PreventiveAsset, file: Blob) => Promise<void>;
   /** false bila berkasnya sudah tidak ada di memori (mis. halaman dimuat ulang): UI lalu meminta foto lagi. */
   retry: (period: PreventivePeriod, asset: PreventiveAsset) => Promise<boolean>;
+  /** Hapus foto (nomor foto = SavedPhoto.index) dari peralatan pada periode berjalan. true bila semua yang dipilih terhapus. Wajib login. */
+  deletePhotos: (period: PreventivePeriod, asset: PreventiveAsset, indexes: number[]) => Promise<boolean>;
 }
 
 /**
@@ -35,6 +38,8 @@ interface PreventiveState {
  * Sengaja tidak disimpan ke localStorage/antrean: tanpa fallback, muat ulang halaman = kembali ke Upload.
  */
 const pendingFiles = new Map<string, Blob>();
+/** Foto yang baru dihapus di perangkat ini; mencegah refresh yang sedang berjalan menghidupkannya lagi. */
+const deletedMarks: DeletedPhotoMarks = {};
 let refreshInFlight: Promise<void> | null = null;
 /** Kompresi foto berat di memori ponsel dan jaringan lapangan tidak stabil: maksimal 2 foto diproses bersamaan. */
 const limitUploads = createLimiter(2);
@@ -63,7 +68,7 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
         const needAssets = opts?.reloadAssets || get().assets.length === 0;
         const clock = await fetchServerClock();
         const [rows, assets] = await Promise.all([fetchPhotoLog(clock.keys), needAssets ? fetchPreventiveAssets() : Promise.resolve(get().assets)]);
-        const fresh = buildSavedMap(rows, clock.keys);
+        const fresh = dropDeletedPhotos(buildSavedMap(rows, clock.keys), deletedMarks);
         set((s) => {
           // Foto yang baru saja tersimpan di perangkat ini mungkin belum terbaca pada pembacaan log di atas.
           const merged = { ...fresh };
@@ -147,5 +152,37 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
     if (!file) return false;
     await get().upload(period, asset, file);
     return true;
+  },
+
+  deletePhotos: async (period, asset, indexes) => {
+    const { keys } = get();
+    if (!keys || indexes.length === 0) return false;
+    const k = rowKey(period, asset.equipmentNumber);
+    if (get().locals[k]?.status === 'uploading') {
+      sayPet(`Foto ${asset.name} sedang diunggah. Tunggu selesai sebelum menghapus.`, 'error');
+      return false;
+    }
+    const before = get().saved[k];
+    const versions = new Map((before?.photos ?? []).map((p) => [p.index, p.version]));
+    try {
+      const result = await deletePreventivePhotosClient(period, asset.equipmentNumber, indexes);
+      if (result.deleted.length > 0) {
+        for (const i of result.deleted) deletedMarks[deletedMarkKey(k, i)] = versions.get(i) ?? Number.MAX_SAFE_INTEGER;
+        set((s) => {
+          const left = removeSavedPhotos(s.saved[k], result.deleted);
+          const { [k]: _gone, ...rest } = s.saved;
+          return { saved: left ? { ...rest, [k]: left } : rest };
+        });
+      }
+      if (result.failed.length > 0) {
+        sayPet(`${result.failed.length} foto ${asset.name} gagal dihapus. Coba lagi.`, 'error');
+        return false;
+      }
+      sayPet(`${result.deleted.length} foto ${asset.name} dihapus.`, 'success');
+      return true;
+    } catch (e) {
+      sayPet(e instanceof Error ? e.message : 'Foto gagal dihapus.', 'error');
+      return false;
+    }
   },
 }));

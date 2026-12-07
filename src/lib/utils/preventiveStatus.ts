@@ -104,3 +104,38 @@ export const buildSavedMap = (rows: PhotoLogRow[], keys: PeriodKeys): Record<str
   }
   return out;
 };
+
+/**
+ * Buang foto dengan nomor tertentu dari catatan satu peralatan. Mengembalikan undefined bila tidak ada foto tersisa
+ * (peralatan kembali "Belum"). Foto yang tersisa tidak dinomori ulang: nomor foto = nama berkas di Cloudinary.
+ */
+export const removeSavedPhotos = (entry: SavedEntry | undefined, indexes: readonly number[]): SavedEntry | undefined => {
+  if (!entry) return undefined;
+  const drop = new Set(indexes);
+  const rest = entry.photos.filter((p) => !drop.has(p.index));
+  if (rest.length === 0) return undefined;
+  if (rest.length === entry.photos.length) return entry;
+  return entryOf(entry.periodKey, rest);
+};
+
+/**
+ * Catatan foto yang baru dihapus di perangkat ini: `${rowKey}#${nomor foto}` -> versi foto yang dihapus.
+ * Dipakai agar pembacaan log yang sudah berjalan SEBELUM penghapusan tidak menghidupkan lagi foto itu.
+ * Foto yang diunggah ulang ke nomor yang sama punya versi lebih baru, jadi tidak ikut tersaring.
+ */
+export type DeletedPhotoMarks = Record<string, number>;
+
+export const deletedMarkKey = (key: string, index: number): string => `${key}#${index}`;
+
+export const dropDeletedPhotos = (saved: Record<string, SavedEntry>, marks: DeletedPhotoMarks): Record<string, SavedEntry> => {
+  const out: Record<string, SavedEntry> = {};
+  for (const [k, entry] of Object.entries(saved)) {
+    const rest = entry.photos.filter((p) => {
+      const mark = marks[deletedMarkKey(k, p.index)];
+      return mark === undefined || p.version > mark;
+    });
+    if (rest.length === 0) continue;
+    out[k] = rest.length === entry.photos.length ? entry : entryOf(entry.periodKey, rest);
+  }
+  return out;
+};

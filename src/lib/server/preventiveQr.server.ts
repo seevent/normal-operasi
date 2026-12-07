@@ -7,6 +7,7 @@
 // equipment di awal nama berkas, bukan nama yang ditebak dari data aset.
 
 import { isValidEquipmentNumber } from '../utils/preventivePeriod.ts';
+import { GROUP_ASSET_ORDER } from '../utils/preventiveGrouping.ts';
 
 export const QR_ROOT_FOLDER = 'PRIMA/QR CODE';
 /** Spasi pada nama folder di-escape karena ekspresi Search API Cloudinary bergaya Lucene. */
@@ -72,6 +73,21 @@ export const equipmentNumberFromQrPublicId = (publicId: string): string | null =
   return isValidEquipmentNumber(eq) ? eq : null;
 };
 
+/** Folder QR kartu group asset OPTIMA (Terminal D/E/F, Breakdown & Lift), bukan QR per peralatan. */
+export const GROUP_QR_FOLDER = `${QR_ROOT_FOLDER}/GROUP ASSET`;
+
+/**
+ * Nama group asset dari public_id "PRIMA/QR CODE/GROUP ASSET/ACCESS_CONTROL_SYSTEM_TERMINAL_D", atau null bila bukan
+ * berkas QR group yang dikenal. Nama berkas: "_" = spasi, "_DAN_" = " & ". Hanya nama di GROUP_ASSET_ORDER yang diterima,
+ * jadi berkas lain di folder itu tidak pernah menjadi kunci peta.
+ */
+export const groupAssetNameFromQrPublicId = (publicId: string): string | null => {
+  if (!publicId.startsWith(`${GROUP_QR_FOLDER}/`)) return null;
+  const base = publicId.slice(publicId.lastIndexOf('/') + 1);
+  const name = base.replace(/_DAN_/g, ' & ').replace(/_/g, ' ').toUpperCase();
+  return (GROUP_ASSET_ORDER as readonly string[]).includes(name) ? name : null;
+};
+
 export interface QrResource {
   publicId: string;
   url: string;
@@ -82,12 +98,13 @@ export interface QrResource {
  * Berkas QR per nomor equipment (https). Bila satu peralatan punya beberapa berkas QR,
  * yang terbaru (created_at) dipakai.
  */
-export const listQrResources = async (deps: QrDeps): Promise<Map<string, QrResource>> => {
+const collectQrResources = async (deps: QrDeps): Promise<{ equipment: Map<string, QrResource>; groups: Map<string, QrResource> }> => {
   const cfg = readConfig(deps.env);
   const basic = Buffer.from(`${cfg.apiKey}:${cfg.apiSecret}`).toString('base64');
   const url = `https://api.cloudinary.com/v1_1/${cfg.cloudName}/resources/search`;
 
   const best = new Map<string, QrResource>();
+  const groups = new Map<string, QrResource>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
     let res: Response;
@@ -111,19 +128,29 @@ export const listQrResources = async (deps: QrDeps): Promise<Map<string, QrResou
 
     for (const r of body.resources ?? []) {
       if (!r.public_id || !r.secure_url?.startsWith('https://')) continue;
-      const eq = equipmentNumberFromQrPublicId(r.public_id);
-      if (!eq) continue;
       const createdAt = r.created_at ?? '';
-      const prev = best.get(eq);
-      if (!prev || createdAt > prev.createdAt) best.set(eq, { publicId: r.public_id, url: r.secure_url, createdAt });
+      const groupName = groupAssetNameFromQrPublicId(r.public_id);
+      const key = groupName ?? equipmentNumberFromQrPublicId(r.public_id);
+      if (!key) continue;
+      const target = groupName ? groups : best;
+      const prev = target.get(key);
+      if (!prev || createdAt > prev.createdAt) target.set(key, { publicId: r.public_id, url: r.secure_url, createdAt });
     }
 
     cursor = body.next_cursor || undefined;
     if (!cursor) break;
   }
-  return best;
+  return { equipment: best, groups };
 };
 
-/** Peta nomor equipment → URL gambar QR (https). */
-export const listPreventiveQrCodes = async (deps: QrDeps): Promise<Record<string, string>> =>
-  Object.fromEntries([...(await listQrResources(deps))].map(([eq, v]) => [eq, v.url]));
+export const listQrResources = async (deps: QrDeps): Promise<Map<string, QrResource>> => (await collectQrResources(deps)).equipment;
+
+/**
+ * Peta URL gambar QR (https): kunci nomor equipment untuk QR peralatan, dan nama group asset OPTIMA
+ * (mis. "ACCESS CONTROL SYSTEM TERMINAL D") untuk QR kartu group. Kedua jenis kunci tidak pernah bertabrakan
+ * karena nomor equipment selalu berbentuk ESE + angka.
+ */
+export const listPreventiveQrCodes = async (deps: QrDeps): Promise<Record<string, string>> => {
+  const { equipment, groups } = await collectQrResources(deps);
+  return Object.fromEntries([...equipment, ...groups].map(([k, v]) => [k, v.url]));
+};

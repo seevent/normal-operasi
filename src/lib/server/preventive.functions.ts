@@ -5,6 +5,8 @@
 
 import { createServerFn } from '@tanstack/react-start';
 import { confirmUpload, createUploadTicket } from './preventiveUpload.server.ts';
+import { deletePreventivePhotos } from './preventiveDelete.server.ts';
+import type { DeletePhotosResult } from './preventiveDelete.server.ts';
 import { listPreventiveQrCodes } from './preventiveQr.server.ts';
 import { createQrUploadTicket } from './preventiveQrUpload.server.ts';
 import type { QrUploadTicket } from './preventiveQrUpload.server.ts';
@@ -44,3 +46,8 @@ export const getPreventiveQrCodes = createServerFn({ method: 'POST' })
 export const getPreventiveQrUploadTicket = createServerFn({ method: 'POST' })
   .validator((data: { accessToken: string; equipmentNumber: string }) => data)
   .handler(async ({ data }): Promise<QrUploadTicket> => createQrUploadTicket(data, serverDeps()));
+
+/** Hapus satu atau beberapa foto peralatan pada periode berjalan (berkas Cloudinary + catatan). Wajib login. */
+export const deletePreventivePhotosFn = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string; period: string; equipmentNumber: string; photoIndexes: number[] }) => data)
+  .handler(async ({ data }): Promise<DeletePhotosResult> => deletePreventivePhotos(data, serverDeps()));

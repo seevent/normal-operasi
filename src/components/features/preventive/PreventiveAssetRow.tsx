@@ -1,10 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, FolderOpen, Loader2, Plus, QrCode, RotateCcw } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Camera, Check, CheckCircle2, Circle, FolderOpen, Loader2, Plus, QrCode, RotateCcw, Trash2 } from 'lucide-react';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
 import { MAX_PHOTOS_PER_ASSET } from '../../../lib/data/preventiveTypes';
 import type { LocalEntry, SavedEntry, SavedPhoto } from '../../../lib/utils/preventiveStatus';
 import { cloudinaryThumbUrl } from '../../../lib/utils/cloudinaryThumb';
 import { PhotoLightbox } from '../../shared/PhotoLightbox';
+import { DeletePhotosDialog } from './DeletePhotosDialog';
 
 /** Sisi thumbnail di layar (px); Cloudinary diminta 2x agar tajam di layar retina. */
 const THUMB_PX = 56;
@@ -33,6 +34,8 @@ interface Props {
   onPick: (asset: PreventiveAsset, file: File) => void;
   /** Mengembalikan false bila berkas percobaan sebelumnya sudah tidak ada -> baris meminta foto lagi. */
   onRetry: (asset: PreventiveAsset) => Promise<boolean>;
+  /** Hapus foto bernomor tertentu; true bila semuanya terhapus. */
+  onDeletePhotos?: (asset: PreventiveAsset, indexes: number[]) => Promise<boolean>;
   /** Mode "1 foto → beberapa": baris menampilkan kotak centang sebagai ganti tombol foto. */
   selectable?: boolean;
   selected?: boolean;
@@ -63,11 +66,13 @@ const Thumb: React.FC<{ url: string; px: number }> = ({ url, px }) => (
   />
 );
 
-const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, selectable, selected, onToggleSelect }) => {
+const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const closePreview = useCallback(() => setPreviewIndex(null), []);
+  const [deleting, setDeleting] = useState(false);
+  const closeDelete = useCallback(() => setDeleting(false), []);
   // Status "Tersimpan" berlaku bila ada satu foto; unggahan tambahan yang berjalan/gagal ditampilkan terpisah.
   const busy = local?.status === 'uploading';
   const failed = local?.status === 'failed';
@@ -229,7 +234,28 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, 
           <FolderOpen className="w-4 h-4" aria-hidden="true" />
           Pilih file
         </button>
+        {onDeletePhotos && photos.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDeleting(true)}
+            disabled={busy || disabled}
+            aria-label={`Hapus foto ${asset.name}`}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[104px] rounded-xl border border-red-300 bg-white px-3 text-sm font-bold text-red-700 shadow-sm transition-colors hover:bg-red-50 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            Hapus foto
+          </button>
+        )}
       </div>
+      {deleting && onDeletePhotos && photos.length > 0 && (
+        <DeletePhotosDialog
+          title={asset.name}
+          equipmentNumber={asset.equipmentNumber}
+          photos={photos}
+          onConfirm={(indexes) => onDeletePhotos(asset, indexes)}
+          onClose={closeDelete}
+        />
+      )}
       {previewIndex !== null && photos[previewIndex] && (
         <PhotoLightbox
           url={photos[previewIndex].secureUrl}

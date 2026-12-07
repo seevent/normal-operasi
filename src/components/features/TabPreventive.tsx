@@ -35,7 +35,7 @@ const formatReset = (at: Date): string => {
 };
 
 export const TabPreventive: React.FC = () => {
-  const { assets, keys, clockOffsetMs, saved, locals, warnings, loadState, loadError, refresh, upload, retry } = usePreventiveStore();
+  const { assets, keys, clockOffsetMs, saved, locals, warnings, loadState, loadError, refresh, upload, retry, deletePhotos } = usePreventiveStore();
   const [period, setPeriod] = useState<PreventivePeriod>('DAILY');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
@@ -211,6 +211,7 @@ export const TabPreventive: React.FC = () => {
 
   const onPick = useCallback((a: PreventiveAsset, file: File) => void upload(period, a, file), [upload, period]);
   const onRetry = useCallback((a: PreventiveAsset) => retry(period, a), [retry, period]);
+  const onDeletePhotos = useCallback((a: PreventiveAsset, indexes: number[]) => deletePhotos(period, a, indexes), [deletePhotos, period]);
   const statusFor = useMemo(() => makeStatusFor(period), [makeStatusFor, period]);
 
   const percent = summary.total === 0 ? 0 : Math.round((summary.saved / summary.total) * 100);
@@ -420,9 +421,11 @@ export const TabPreventive: React.FC = () => {
               locals={currentLocals}
               warnings={warnings}
               qrUrls={qrUrls}
+              groupQrUrl={g.key.startsWith('grup:') ? qrUrls[g.title] : undefined}
               disabled={!ready}
               onPick={onPick}
               onRetry={onRetry}
+              onDeletePhotos={onDeletePhotos}
               selection={selection}
               onBulkPick={onBulkPick}
             />
