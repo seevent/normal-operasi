@@ -96,10 +96,29 @@ test('aset tanpa nomor yang satu-satunya di tempat itu ikut cocok (ETD PSCP D ti
   assert.deepEqual(r.unmatched, []);
 });
 
-test('dua aset bernama sama tanpa nomor + titik tertentu = ambigu, tidak ditebak', () => {
-  const r = matchKalibrasiToPreventive([entry(['HHMD'], 'SSCP E', '1')], ASSETS);
+test('HHMD SSCP: titik 1 = nomor ESE terkecil, titik 2 = berikutnya (ketetapan pengguna)', () => {
+  const assets = [
+    ...ASSETS,
+    a('ESE051000074820', 'HANDHELD METAL DETECTOR', 'Handheld Metal Detector SSCP 2F'),
+    a('ESE051000074819', 'HANDHELD METAL DETECTOR', 'Handheld Metal Detector SSCP 2F'),
+  ];
+  const one = (lok, t) => numbersOf(matchKalibrasiToPreventive([entry(['HHMD'], lok, t)], assets));
+  assert.deepEqual(one('SSCP E', '1'), ['ESE051000074813']);
+  assert.deepEqual(one('SSCP E', '2'), ['ESE051000074814']);
+  assert.deepEqual(one('SSCP F', '1'), ['ESE051000074819']);
+  assert.deepEqual(one('SSCP F', '2'), ['ESE051000074820']);
+  const r = matchKalibrasiToPreventive([entry(['HHMD'], 'SSCP E', '3')], assets);
+  assert.deepEqual(r.unmatched, [{ label: 'HHMD SSCP E 3', reason: REASON_AMBIGUOUS }]);
+});
+
+test('di luar SSCP, dua aset bernama sama tanpa nomor + titik tertentu tetap ambigu, tidak ditebak', () => {
+  const assets = [
+    a('ESE000000000002', 'HANDHELD METAL DETECTOR', 'Handheld Metal Detector Transfer Desk 2D'),
+    a('ESE000000000001', 'HANDHELD METAL DETECTOR', 'Handheld Metal Detector Transfer Desk 2D'),
+  ];
+  const r = matchKalibrasiToPreventive([entry(['HHMD'], 'Transfer Desk D', '1')], assets);
   assert.deepEqual(numbersOf(r), []);
-  assert.deepEqual(r.unmatched, [{ label: 'HHMD SSCP E 1', reason: REASON_AMBIGUOUS }]);
+  assert.deepEqual(r.unmatched, [{ label: 'HHMD Transfer Desk D 1', reason: REASON_AMBIGUOUS }]);
 });
 
 test('nomor yang tidak ada di PRIMA dilaporkan, tidak dipetakan ke nomor lain', () => {

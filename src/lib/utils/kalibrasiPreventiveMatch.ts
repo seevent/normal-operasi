@@ -76,6 +76,18 @@ export const REASON_NO_ASSET = 'Tidak ada aset Preventive dengan tempat/nomor ya
 export const REASON_AMBIGUOUS = 'Ada lebih dari satu aset Preventive tanpa nomor di tempat ini';
 
 /**
+ * Tempat yang di PRIMA punya beberapa aset bernama sama tanpa nomor (HHMD SSCP 2E dan SSCP 2F, masing-masing dua).
+ * Ketetapan pengguna: titik 1 = nomor peralatan (ESE...) terkecil, titik 2 = berikutnya, dst.
+ */
+const ORDERED_BY_EQUIPMENT_NUMBER = /^SSCP [DEF]$/;
+
+const nthByEquipmentNumber = <T extends { asset: MatchableAsset }>(list: readonly T[], titik: string): T | null => {
+  if (!/^\d+$/.test(titik)) return null;
+  const sorted = [...list].sort((x, y) => x.asset.equipmentNumber.localeCompare(y.asset.equipmentNumber));
+  return sorted[Number(titik) - 1] ?? null;
+};
+
+/**
  * Samakan penulisan tempat: huruf besar, "Umroh" -> "Umrah", "PSCP 2D" -> "PSCP D" (PRIMA memakai keduanya untuk
  * tempat yang sama: "X-Ray Kabin PSCP D No.1" dan "Walk Through Metal Detector PSCP 2D No.1"), "Aviobridge" -> "Avio".
  */
@@ -188,7 +200,9 @@ export const matchKalibrasiToPreventive = <A extends MatchableAsset>(
           take(here);
         } else {
           const ambiguous = here.length > 1 && here.every((p) => p.number === null);
-          miss(labelOf(jenis, entry.lokasi1, titik), ambiguous ? REASON_AMBIGUOUS : REASON_NO_ASSET);
+          const byOrder = ambiguous && ORDERED_BY_EQUIPMENT_NUMBER.test(normalizePlace(entry.lokasi1)) ? nthByEquipmentNumber(here, titik) : null;
+          if (byOrder) take([byOrder]);
+          else miss(labelOf(jenis, entry.lokasi1, titik), ambiguous ? REASON_AMBIGUOUS : REASON_NO_ASSET);
         }
       }
     }
