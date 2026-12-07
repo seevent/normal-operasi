@@ -8,6 +8,7 @@ import {
   buildGroupPublicId,
   buildGroupQrPublicId,
   groupIdFromRowId,
+  groupLinkUrl,
   groupQrSlug,
   groupRowId,
   isGroupRowId,
@@ -189,4 +190,15 @@ test('struktur: migrasi memberi hak baca group_id dan menjaga foto group lewat Q
   const mgr = read('src/components/features/preventive-assets/PreventiveGroupManager.tsx');
   for (const text of ['Tambah group', 'Unggah QR', 'Ubah group', 'Hapus group']) assert.ok(mgr.includes(text), text);
   assert.match(read('src/components/features/TabPreventive.tsx'), /groupInfo: g\.group/);
+});
+
+test('groupLinkUrl: hanya tautan http(s) dari isi QR group', () => {
+  const url = 'https://optima.injourneyairports.id/equipment/activity/group-assets/4c02f7e7-4df9-4766-ba72-f17329843159';
+  assert.equal(groupLinkUrl({ qrTarget: url }), url);
+  assert.equal(groupLinkUrl({ qrTarget: '  ' + url + ' ' }), url);
+  assert.equal(groupLinkUrl({ qrTarget: null }), null);
+  assert.equal(groupLinkUrl({ qrTarget: '' }), null);
+  assert.equal(groupLinkUrl({ qrTarget: 'javascript:alert(1)' }), null);
+  assert.equal(groupLinkUrl({ qrTarget: 'TEKS BIASA' }), null);
+  assert.equal(groupLinkUrl({ qrTarget: 'https://a b' }), null);
 });
