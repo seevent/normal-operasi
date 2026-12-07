@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
-import { MapPin, Cpu, Hash, Trash2, Plus, Loader2, AlertCircle, LayoutGrid, Database, Layers, Edit2, Save, X } from 'lucide-react';
+import { MapPin, Cpu, Hash, Trash2, Plus, Loader2, AlertCircle, LayoutGrid, Database, Layers, Edit2, Save, X, Search } from 'lucide-react';
 import { AssetMasterLokasi } from './AssetMasterLokasi';
 import { AssetMasterPeralatan } from './AssetMasterPeralatan';
 import { UnitPeralatanManager } from './UnitPeralatanManager';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
+import { matchesAssetSearch } from '../../lib/utils/assetSearch';
 
 const MILIK_OPTIONS = ['API', 'Bea Cukai', 'Sewa', 'Lainnya'];
 const STATUS_OPTIONS = [
@@ -36,6 +37,7 @@ export const AssetManager: React.FC = () => {
   // Filters for Asset List
   const [filterJenis, setFilterJenis] = useState<string>('');
   const [filterLokasi, setFilterLokasi] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   
   // Form State for Adding Asset
   const [formJenis, setFormJenis] = useState<string>('');
@@ -341,7 +343,7 @@ export const AssetManager: React.FC = () => {
   const displayAssets = allAssets.filter(a => {
     if (filterJenis && a.tipe_peralatan?.id_jenis !== filterJenis) return false;
     if (filterLokasi && a.id_lokasi !== filterLokasi) return false;
-    return true;
+    return matchesAssetSearch(a, searchQuery);
   });
 
   // --- Form Select Options ---
@@ -508,7 +510,23 @@ export const AssetManager: React.FC = () => {
                 </div>
 
                 {/* FILTERS */}
-                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-200 mb-6 flex flex-col sm:flex-row gap-3 sm:gap-4">
+                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-200 mb-6 flex flex-col gap-3 sm:gap-4">
+                  <div>
+                    <label htmlFor="cari-mesin" className="block text-xs font-semibold text-slate-600 mb-1">Cari Mesin</label>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="cari-mesin"
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari lokasi, jenis, tipe, S/N, atau titik..."
+                        className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
+                      />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1.5">Menampilkan {displayAssets.length} dari {allAssets.length} mesin</p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
                   <div className="flex-1">
                     <label className="block text-xs font-semibold text-slate-600 mb-1">Filter Jenis Peralatan</label>
                     <select 
@@ -535,11 +553,12 @@ export const AssetManager: React.FC = () => {
                       ))}
                     </select>
                   </div>
+                  </div>
                 </div>
                 
                 {displayAssets.length === 0 ? (
                   <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-xl bg-slate-50">
-                    <p className="text-slate-500">Tidak ada data penempatan sesuai filter.</p>
+                    <p className="text-slate-500">Tidak ada data penempatan sesuai filter atau pencarian.</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
