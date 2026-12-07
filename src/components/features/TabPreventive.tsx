@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, CalendarClock, Camera, CheckSquare, DatabaseZap, FolderOpen, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { ASSET_TYPE_LABEL, PERIOD_LABEL, PERIOD_RESET_TEXT, PREVENTIVE_PERIODS } from '../../lib/data/preventiveTypes';
 import type { PreventiveAssetType, PreventivePeriod } from '../../lib/data/preventiveTypes';
-import { groupAssetName, groupAssets, groupAssetsByGroupAsset, groupAssetsByPlace, groupWarehouse, isPlaceAssetType, summarize } from '../../lib/utils/preventiveGrouping';
+import { groupAssets, groupAssetsByGroupAsset, groupAssetsByPlace, groupWarehouse, isGroupedAsset, isPlaceAssetType, summarize } from '../../lib/utils/preventiveGrouping';
 import type { PreventiveAsset, RowStatus, StatusFilter } from '../../lib/utils/preventiveGrouping';
 import { nextResetAt } from '../../lib/utils/preventivePeriod';
 import { formatSyncAge, formatSyncTime, lastSyncInfo } from '../../lib/utils/preventiveSync';
@@ -35,7 +35,7 @@ const formatReset = (at: Date): string => {
 };
 
 export const TabPreventive: React.FC = () => {
-  const { assets, keys, clockOffsetMs, saved, locals, warnings, loadState, loadError, refresh, upload, retry, deletePhotos } = usePreventiveStore();
+  const { assets, groups: assetGroups, keys, clockOffsetMs, saved, locals, warnings, loadState, loadError, refresh, upload, retry, deletePhotos } = usePreventiveStore();
   const [period, setPeriod] = useState<PreventivePeriod>('DAILY');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
@@ -105,13 +105,14 @@ export const TabPreventive: React.FC = () => {
   const buildCards = useCallback((query: string, filter: StatusFilter): CardGroup[] => {
     const statusFor = makeStatusFor(period);
     const options = { query, filter };
-    const byGroupAsset = groupAssetsByGroupAsset(assets, period, statusFor, options);
-    const byType = groupAssets(assets.filter((a) => !isPlaceAssetType(a.assetType) && groupAssetName(a) === null), period, statusFor, options);
+    const byGroupAsset = groupAssetsByGroupAsset(assets, period, statusFor, options, assetGroups);
+    const byType = groupAssets(assets.filter((a) => !isPlaceAssetType(a.assetType) && !isGroupedAsset(a, assetGroups)), period, statusFor, options);
     const byPlace = groupAssetsByPlace(assets, period, statusFor, options);
     return [
       ...byGroupAsset.map((g) => ({
-        key: `grup:${g.name}`,
+        key: `grup:${g.group.id}`,
         title: g.name,
+        groupInfo: g.group,
         total: g.total,
         saved: g.saved,
         sectionKind: 'flat' as const,
@@ -134,7 +135,7 @@ export const TabPreventive: React.FC = () => {
         sections: [{ key: p.location, label: p.location, total: p.total, saved: p.saved, assets: p.assets }],
       })),
     ];
-  }, [assets, period, makeStatusFor]);
+  }, [assets, assetGroups, period, makeStatusFor]);
   const groups = useMemo(() => buildCards(query, filter), [buildCards, query, filter]);
   // Peralatan di gudang: tampil terpisah, tidak masuk hitungan maupun unggah foto.
   const warehouse = useMemo(() => groupWarehouse(assets, period, { query, filter }), [assets, period, query, filter]);
@@ -421,7 +422,6 @@ export const TabPreventive: React.FC = () => {
               locals={currentLocals}
               warnings={warnings}
               qrUrls={qrUrls}
-              groupQrUrl={g.key.startsWith('grup:') ? qrUrls[g.title] : undefined}
               disabled={!ready}
               onPick={onPick}
               onRetry={onRetry}

@@ -18,6 +18,8 @@ export interface AdminAsset {
   periods: string[];
   active: boolean;
   qrTarget: string | null;
+  /** Group asset (preventive_groups.id) tempat peralatan ini menjadi anggota. */
+  groupId: string | null;
 }
 
 interface Row {
@@ -29,6 +31,7 @@ interface Row {
   periods: string[] | null;
   active: boolean;
   qr_target: string | null;
+  group_id: string | null;
 }
 
 /** Batas ukuran gambar QR yang diunggah; berkas QR PRIMA ±140 KB. */
@@ -39,7 +42,7 @@ const UNIQUE_VIOLATION = '23505';
 export async function fetchAdminAssets(): Promise<AdminAsset[]> {
   const { data, error } = await supabase
     .from('prima_assets')
-    .select('equipment_number,name,asset_type,location_group,location_override,periods,active,qr_target')
+    .select('equipment_number,name,asset_type,location_group,location_override,periods,active,qr_target,group_id')
     .order('name', { ascending: true })
     .limit(2000);
   if (error) throw new Error('Daftar peralatan tidak dapat dimuat.');
@@ -52,11 +55,12 @@ export async function fetchAdminAssets(): Promise<AdminAsset[]> {
     periods: r.periods ?? [],
     active: r.active,
     qrTarget: r.qr_target,
+    groupId: r.group_id,
   }));
 }
 
 /** Tab Preventive memakai daftar dan peta QR terbaru tanpa perlu memuat ulang aplikasi. */
-const refreshPreventive = (): void => {
+export const refreshPreventive = (): void => {
   resetPreventiveQrCodes();
   const store = usePreventiveStore.getState();
   // Belum pernah dibuka: tab Preventive memuat data terbaru sendiri saat dibuka.
@@ -93,7 +97,7 @@ export async function decodeQrImage(image: Blob): Promise<string | null> {
   return code?.data.trim() || null;
 }
 
-const accessToken = async (): Promise<string> => {
+export const accessToken = async (): Promise<string> => {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Sesi login berakhir. Silakan login ulang di tab Data.');

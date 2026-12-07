@@ -21,6 +21,8 @@ const uploadedLabel = (iso: string): string => {
 
 interface Props {
   asset: PreventiveAsset;
+  /** Pengganti nomor equipment di baris (mis. baris foto group yang tidak punya nomor equipment). */
+  idLabel?: string;
   status: RowStatus;
   /** Percobaan unggah di perangkat ini (hanya periode berjalan): sedang berjalan atau gagal. */
   local?: LocalEntry;
@@ -66,7 +68,7 @@ const Thumb: React.FC<{ url: string; px: number }> = ({ url, px }) => (
   />
 );
 
-const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
+const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -132,7 +134,7 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, 
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-slate-900 leading-snug break-words">{asset.name}</p>
-        <p className="mt-0.5 font-mono text-[11px] text-slate-500 tracking-tight">{asset.equipmentNumber}</p>
+        <p className="mt-0.5 font-mono text-[11px] text-slate-500 tracking-tight">{idLabel ?? asset.equipmentNumber}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${badge.className}`}>
             {badge.icon}
@@ -250,7 +252,7 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, 
       {deleting && onDeletePhotos && photos.length > 0 && (
         <DeletePhotosDialog
           title={asset.name}
-          equipmentNumber={asset.equipmentNumber}
+          equipmentNumber={idLabel ?? asset.equipmentNumber}
           photos={photos}
           onConfirm={(indexes) => onDeletePhotos(asset, indexes)}
           onClose={closeDelete}
@@ -260,7 +262,7 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, status, local, saved, 
         <PhotoLightbox
           url={photos[previewIndex].secureUrl}
           title={asset.name}
-          subtitle={photos.length > 1 ? `${asset.equipmentNumber} · foto ${previewIndex + 1} dari ${photos.length}` : asset.equipmentNumber}
+          subtitle={photos.length > 1 ? `${idLabel ?? asset.equipmentNumber} · foto ${previewIndex + 1} dari ${photos.length}` : (idLabel ?? asset.equipmentNumber)}
           caption={uploadedLabel(photos[previewIndex].uploadedAt)}
           onClose={closePreview}
         />

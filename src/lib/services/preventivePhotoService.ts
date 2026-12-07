@@ -7,6 +7,7 @@
 
 import { MAX_PHOTO_EDGE, PHOTO_JPEG_QUALITY } from '../data/preventiveTypes.ts';
 import type { ConfirmResult, UploadTicket } from '../data/preventiveTypes.ts';
+import { groupIdFromRowId, isGroupRowId } from '../utils/preventiveGroups.ts';
 import { fitWithin, isAcceptableImage, isHeicLike } from '../utils/preventiveImage.ts';
 
 export type UploadStep = 'compress' | 'ticket' | 'upload' | 'confirm';
@@ -104,13 +105,24 @@ export const compressPhotoStrict = async (file: Blob & { name?: string }): Promi
 /** Dependensi bawaan (dimuat saat dipakai agar modul ini tetap bisa diuji di Node tanpa React/TanStack). */
 export const defaultUploadDeps = (): UploadDeps => ({
   compress: compressPhotoStrict,
+  // Baris foto group memakai "nomor equipment" semu GRP:{id}; server function-nya terpisah dari peralatan.
   getTicket: async (input) => {
-    const { getPreventiveUploadTicket } = await import('../server/preventive.functions.ts');
-    return getPreventiveUploadTicket({ data: input });
+    const fns = await import('../server/preventive.functions.ts');
+    if (isGroupRowId(input.equipmentNumber)) {
+      const groupId = groupIdFromRowId(input.equipmentNumber);
+      if (!groupId) throw new Error('Group tidak valid.');
+      return fns.getPreventiveGroupUploadTicket({ data: { period: input.period, groupId } });
+    }
+    return fns.getPreventiveUploadTicket({ data: input });
   },
   confirm: async (input) => {
-    const { confirmPreventiveUpload } = await import('../server/preventive.functions.ts');
-    return confirmPreventiveUpload({ data: input });
+    const fns = await import('../server/preventive.functions.ts');
+    if (isGroupRowId(input.equipmentNumber)) {
+      const groupId = groupIdFromRowId(input.equipmentNumber);
+      if (!groupId) throw new Error('Group tidak valid.');
+      return fns.confirmPreventiveGroupUpload({ data: { period: input.period, groupId, version: input.version, photoIndex: input.photoIndex } });
+    }
+    return fns.confirmPreventiveUpload({ data: input });
   },
   fetch: (...args) => globalThis.fetch(...args),
 });

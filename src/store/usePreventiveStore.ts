@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { sayPet } from './useAppStore';
-import { fetchPhotoLog, fetchPreventiveAssets, fetchServerClock } from '../lib/services/preventiveDataService';
+import { fetchPhotoLog, fetchPreventiveAssets, fetchPreventiveGroups, fetchServerClock } from '../lib/services/preventiveDataService';
 import { deletePreventivePhotosClient } from '../lib/services/preventivePhotoDelete';
 import { PreventiveUploadError, uploadPreventivePhoto } from '../lib/services/preventivePhotoService';
 import type { PreventivePeriod } from '../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../lib/utils/preventiveGrouping';
+import type { PreventiveGroup } from '../lib/utils/preventiveGroups';
 import { createLimiter, isHeicLike } from '../lib/utils/preventiveImage';
 import { EXIF_READ_BYTES, exifStrippedFor, isAppleMobile, photoDateWarning, readExifTakenAt, whatsappNameRange } from '../lib/utils/photoExif';
 import { nextResetAt } from '../lib/utils/preventivePeriod';
@@ -15,6 +16,8 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
 interface PreventiveState {
   assets: PreventiveAsset[];
+  /** Group asset (preventive_groups); kosong bila belum ada atau gagal dimuat. */
+  groups: PreventiveGroup[];
   keys: PeriodKeys | null;
   /** server = perangkat + clockOffsetMs. Dipakai menghitung kapan reset 07.00 berikutnya. */
   clockOffsetMs: number;
@@ -52,6 +55,7 @@ export const statusOf = (s: Pick<PreventiveState, 'keys' | 'saved' | 'locals'>, 
 
 export const usePreventiveStore = create<PreventiveState>((set, get) => ({
   assets: [],
+  groups: [],
   keys: null,
   clockOffsetMs: 0,
   saved: {},
@@ -67,7 +71,18 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
       try {
         const needAssets = opts?.reloadAssets || get().assets.length === 0;
         const clock = await fetchServerClock();
-        const [rows, assets] = await Promise.all([fetchPhotoLog(clock.keys), needAssets ? fetchPreventiveAssets() : Promise.resolve(get().assets)]);
+        // Group dimuat ulang bersama daftar aset (keanggotaan ada di aset). Gagal memuat group tidak boleh menggagalkan tab:
+        // daftar aset tetap tampil per jenis dan lokasi, tanpa kartu group.
+        const [rows, assets, groups] = await Promise.all([
+          fetchPhotoLog(clock.keys),
+          needAssets ? fetchPreventiveAssets() : Promise.resolve(get().assets),
+          needAssets
+            ? fetchPreventiveGroups().catch((err: unknown) => {
+                console.warn('Group asset tidak dapat dimuat:', err);
+                return null;
+              })
+            : Promise.resolve(get().groups),
+        ]);
         const fresh = dropDeletedPhotos(buildSavedMap(rows, clock.keys), deletedMarks);
         set((s) => {
           // Foto yang baru saja tersimpan di perangkat ini mungkin belum terbaca pada pembacaan log di atas.
@@ -79,7 +94,7 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
           }
           const locals = pruneStaleLocals(s.locals, clock.keys);
           for (const k of [...pendingFiles.keys()]) if (!locals[k]) pendingFiles.delete(k);
-          return { assets, keys: clock.keys, clockOffsetMs: clock.offsetMs, saved: merged, locals, loadState: 'ready', loadError: null };
+          return { assets, groups: groups ?? s.groups, keys: clock.keys, clockOffsetMs: clock.offsetMs, saved: merged, locals, loadState: 'ready', loadError: null };
         });
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Data Preventive tidak dapat dimuat.';

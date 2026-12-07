@@ -1,5 +1,7 @@
 import React from 'react';
-import { CheckCircle2, ChevronDown, Images, MapPin, QrCode } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Images, MapPin } from 'lucide-react';
+import { groupRowId } from '../../../lib/utils/preventiveGroups';
+import type { PreventiveGroup } from '../../../lib/utils/preventiveGroups';
 import type { PreventivePeriod } from '../../../lib/data/preventiveTypes';
 import type { PreventiveAsset, RowStatus } from '../../../lib/utils/preventiveGrouping';
 import { rowKey } from '../../../lib/utils/preventiveStatus';
@@ -25,6 +27,8 @@ export interface CardGroup {
   saved: number;
   sectionKind: 'lokasi' | 'flat';
   sections: CardSection[];
+  /** Hanya kartu group asset: datanya di preventive_groups (QR dan foto group). */
+  groupInfo?: PreventiveGroup;
 }
 
 interface Props {
@@ -38,8 +42,6 @@ interface Props {
   warnings: Record<string, string>;
   /** Nomor equipment → URL gambar QR code di Cloudinary. */
   qrUrls: Record<string, string>;
-  /** URL gambar QR code kartu group asset OPTIMA (hanya kartu group Access Control System). */
-  groupQrUrl?: string;
   disabled: boolean;
   onPick: (asset: PreventiveAsset, file: File) => void;
   onRetry: (asset: PreventiveAsset) => Promise<boolean>;
@@ -50,9 +52,66 @@ interface Props {
   onBulkPick?: (cardKey: string, files: File[]) => void;
 }
 
+interface GroupPhotoProps {
+  period: PreventivePeriod;
+  info: PreventiveGroup;
+  qrUrl?: string;
+  statusFor: (asset: PreventiveAsset) => RowStatus;
+  saved: Record<string, SavedEntry>;
+  locals: Record<string, LocalEntry>;
+  warnings: Record<string, string>;
+  disabled: boolean;
+  onPick: (asset: PreventiveAsset, file: File) => void;
+  onRetry: (asset: PreventiveAsset) => Promise<boolean>;
+  onDeletePhotos?: (asset: PreventiveAsset, indexes: number[]) => Promise<boolean>;
+  hidden: boolean;
+}
+
+/**
+ * Foto untuk group asset itu sendiri (bukan per peralatan di dalamnya). Hanya group yang sudah punya QR code;
+ * server dan database menolak foto group tanpa QR. Tidak dihitung dalam angka tersimpan/total peralatan.
+ */
+const GroupPhotoSection: React.FC<GroupPhotoProps> = ({ period, info, qrUrl, statusFor, saved, locals, warnings, disabled, onPick, onRetry, onDeletePhotos, hidden }) => {
+  if (hidden) return null;
+  if (!info.qrPublicId) {
+    return (
+      <p className="px-3.5 py-2 border-b border-slate-200 bg-slate-50/60 text-xs font-medium text-slate-600" data-testid="preventive-group-no-qr">
+        Foto group asset aktif setelah QR code group diunggah di tab Data.
+      </p>
+    );
+  }
+  // Baris foto group memakai pseudo-peralatan agar unggah, Retry, batas foto, dan hapus foto sama persis dengan peralatan.
+  const pseudo: PreventiveAsset = {
+    equipmentNumber: groupRowId(info.id),
+    name: `Foto group ${info.name}`,
+    assetType: 'GROUP',
+    locationGroup: info.name,
+    periods: [],
+    active: true,
+  };
+  const k = rowKey(period, pseudo.equipmentNumber);
+  return (
+    <ul className="border-b border-slate-200 bg-slate-50/60" data-testid="preventive-group-photo">
+      <PreventiveAssetRow
+        asset={pseudo}
+        idLabel="Foto untuk group ini"
+        status={statusFor(pseudo)}
+        local={locals[k]}
+        saved={saved[k]}
+        qrUrl={qrUrl}
+        warning={warnings[k]}
+        disabled={disabled}
+        onPick={onPick}
+        onRetry={onRetry}
+        onDeletePhotos={onDeletePhotos}
+      />
+    </ul>
+  );
+};
+
 const percent = (saved: number, total: number): number => (total === 0 ? 0 : Math.round((saved / total) * 100));
 
-export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onToggle, statusFor, saved, locals, warnings, qrUrls, groupQrUrl, disabled, onPick, onRetry, onDeletePhotos, selection, onBulkPick }) => {
+export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onToggle, statusFor, saved, locals, warnings, qrUrls, disabled, onPick, onRetry, onDeletePhotos, selection, onBulkPick }) => {
   const label = group.title;
   const complete = group.total > 0 && group.saved === group.total;
   const panelId = `prev-${period}-${group.key.replace(/[^A-Za-z0-9]+/g, '-')}`;
@@ -85,20 +144,21 @@ export const PreventiveGroupCard: React.FC<Props> = ({ period, group, open, onTo
 
       {open && (
         <div id={panelId} className="border-t border-slate-300">
-          {groupQrUrl && (
-            <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50/60">
-              <a
-                href={groupQrUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Lihat QR code group asset ${label}`}
-                data-testid="preventive-group-qr"
-                className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-blue-700 underline-offset-2 hover:underline"
-              >
-                <QrCode className="w-4 h-4" aria-hidden="true" />
-                QR code group asset
-              </a>
-            </div>
+          {group.groupInfo && (
+            <GroupPhotoSection
+              period={period}
+              info={group.groupInfo}
+              qrUrl={group.groupInfo.qrPublicId ? qrUrls[group.groupInfo.qrPublicId] : undefined}
+              statusFor={statusFor}
+              saved={saved}
+              locals={locals}
+              warnings={warnings}
+              disabled={disabled}
+              onPick={onPick}
+              onRetry={onRetry}
+              onDeletePhotos={onDeletePhotos}
+              hidden={!!selection}
+            />
           )}
           {onBulkPick && !selection && group.total > 1 && (
             <div className="px-3.5 py-2.5 border-b border-slate-200">

@@ -5,8 +5,10 @@
 
 import { createServerFn } from '@tanstack/react-start';
 import { confirmUpload, createUploadTicket } from './preventiveUpload.server.ts';
-import { deletePreventivePhotos } from './preventiveDelete.server.ts';
+import { deletePreventiveGroupPhotos, deletePreventivePhotos } from './preventiveDelete.server.ts';
 import type { DeletePhotosResult } from './preventiveDelete.server.ts';
+import { confirmGroupUpload, createGroupQrUploadTicket, createGroupUploadTicket } from './preventiveGroup.server.ts';
+import type { GroupQrUploadTicket } from './preventiveGroup.server.ts';
 import { listPreventiveQrCodes } from './preventiveQr.server.ts';
 import { createQrUploadTicket } from './preventiveQrUpload.server.ts';
 import type { QrUploadTicket } from './preventiveQrUpload.server.ts';
@@ -51,3 +53,23 @@ export const getPreventiveQrUploadTicket = createServerFn({ method: 'POST' })
 export const deletePreventivePhotosFn = createServerFn({ method: 'POST' })
   .validator((data: { accessToken: string; period: string; equipmentNumber: string; photoIndexes: number[] }) => data)
   .handler(async ({ data }): Promise<DeletePhotosResult> => deletePreventivePhotos(data, serverDeps()));
+
+/** Foto per GROUP asset (hanya group yang sudah punya QR): langkah 1, tanda tangan unggah periode berjalan. */
+export const getPreventiveGroupUploadTicket = createServerFn({ method: 'POST' })
+  .validator((data: { period: string; groupId: string }) => data)
+  .handler(async ({ data }): Promise<UploadTicket> => createGroupUploadTicket(data, serverDeps()));
+
+/** Foto per GROUP asset: langkah 2, verifikasi di Cloudinary lalu catat. */
+export const confirmPreventiveGroupUpload = createServerFn({ method: 'POST' })
+  .validator((data: { period: string; groupId: string; version: number; photoIndex?: number }) => data)
+  .handler(async ({ data }): Promise<ConfirmResult> => confirmGroupUpload(data, serverDeps()));
+
+/** Hapus foto group pada periode berjalan. Wajib login. */
+export const deletePreventiveGroupPhotosFn = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string; period: string; groupId: string; photoIndexes: number[] }) => data)
+  .handler(async ({ data }): Promise<DeletePhotosResult> => deletePreventiveGroupPhotos(data, serverDeps()));
+
+/** Tanda tangan unggah gambar QR group (tab Data). Wajib login. */
+export const getPreventiveGroupQrUploadTicket = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string; groupId: string }) => data)
+  .handler(async ({ data }): Promise<GroupQrUploadTicket> => createGroupQrUploadTicket(data, serverDeps()));

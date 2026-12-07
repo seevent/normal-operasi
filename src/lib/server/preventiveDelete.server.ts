@@ -9,6 +9,7 @@
 
 import { MAX_PHOTOS_PER_ASSET, PREVENTIVE_PERIODS } from '../data/preventiveTypes.ts';
 import type { PreventivePeriod } from '../data/preventiveTypes.ts';
+import { isValidGroupId } from '../utils/preventiveGroups.ts';
 import { isValidEquipmentNumber, periodKey } from '../utils/preventivePeriod.ts';
 import { PreventiveServerError } from './preventiveUpload.server.ts';
 import type { ServerDeps } from './preventiveUpload.server.ts';
@@ -53,21 +54,19 @@ export const normalizePhotoIndexes = (value: unknown): number[] => {
   return [...out].sort((a, b) => a - b);
 };
 
-export const deletePreventivePhotos = async (
-  input: { accessToken: unknown; period: unknown; equipmentNumber: unknown; photoIndexes: unknown },
+/** Tabel log foto yang dihapus: per peralatan atau per group. */
+interface DeleteTarget {
+  table: 'preventive_photo_log' | 'preventive_group_photo_log';
+  idColumn: 'equipment_number' | 'group_id';
+  id: string;
+}
+
+const deletePhotosFrom = async (
+  target: DeleteTarget,
+  period: PreventivePeriod,
+  indexes: number[],
   deps: ServerDeps,
 ): Promise<DeletePhotosResult> => {
-  await requireLoggedIn(input.accessToken, deps);
-  if (typeof input.period !== 'string' || !(PREVENTIVE_PERIODS as readonly string[]).includes(input.period)) {
-    throw new PreventiveServerError('bad_request', 'Periode tidak valid.');
-  }
-  const period = input.period as PreventivePeriod;
-  if (typeof input.equipmentNumber !== 'string' || !isValidEquipmentNumber(input.equipmentNumber)) {
-    throw new PreventiveServerError('bad_request', 'Nomor equipment tidak valid.');
-  }
-  const equipmentNumber = input.equipmentNumber;
-  const indexes = normalizePhotoIndexes(input.photoIndexes);
-
   const cfg = {
     cloudName: pick(deps.env, 'CLOUDINARY_CLOUD_NAME', 'VITE_CLOUDINARY_CLOUD_NAME'),
     apiKey: pick(deps.env, 'CLOUDINARY_API_KEY'),
@@ -90,12 +89,10 @@ export const deletePreventivePhotos = async (
   // Hanya periode yang sedang berjalan; foto periode lama tidak bisa dihapus dari sini.
   const key = periodKey(period, deps.now());
   const headers = { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` };
-  const rowFilter =
-    `period=eq.${period}&equipment_number=eq.${encodeURIComponent(equipmentNumber)}&period_key=eq.${key}` +
-    `&photo_index=in.(${indexes.join(',')})`;
-  const logUrl = `${cfg.supabaseUrl}/rest/v1/preventive_photo_log`;
+  const rowScope = `period=eq.${period}&${target.idColumn}=eq.${encodeURIComponent(target.id)}&period_key=eq.${key}`;
+  const logUrl = `${cfg.supabaseUrl}/rest/v1/${target.table}`;
 
-  const read = await call(deps, `${logUrl}?${rowFilter}&select=photo_index,public_id`, { headers }, 'Database');
+  const read = await call(deps, `${logUrl}?${rowScope}&photo_index=in.(${indexes.join(',')})&select=photo_index,public_id`, { headers }, 'Database');
   if (!read.ok) throw new PreventiveServerError('upstream', 'Daftar foto tidak dapat dibaca. Coba lagi.');
   const rows = (await read.json().catch(() => null)) as { photo_index?: unknown; public_id?: unknown }[] | null;
   if (!Array.isArray(rows)) throw new PreventiveServerError('upstream', 'Balasan database tidak dapat dibaca.');
@@ -131,13 +128,7 @@ export const deletePreventivePhotos = async (
   }
 
   if (removed.length > 0) {
-    const rm = await call(
-      deps,
-      `${logUrl}?period=eq.${period}&equipment_number=eq.${encodeURIComponent(equipmentNumber)}&period_key=eq.${key}` +
-        `&photo_index=in.(${removed.join(',')})`,
-      { method: 'DELETE', headers },
-      'Database',
-    );
+    const rm = await call(deps, `${logUrl}?${rowScope}&photo_index=in.(${removed.join(',')})`, { method: 'DELETE', headers }, 'Database');
     if (!rm.ok) {
       // Berkas sudah terhapus tetapi catatan masih ada: jangan dilaporkan sukses agar UI tidak keliru.
       throw new PreventiveServerError('record_failed', 'Foto terhapus di Cloudinary tetapi catatannya gagal dihapus. Coba hapus lagi.');
@@ -145,4 +136,36 @@ export const deletePreventivePhotos = async (
   }
 
   return { deleted: [...alreadyGone, ...removed].sort((a, b) => a - b), failed: failed.sort((a, b) => a - b), periodKey: key };
+};
+
+const validatePeriod = (period: unknown): PreventivePeriod => {
+  if (typeof period !== 'string' || !(PREVENTIVE_PERIODS as readonly string[]).includes(period)) {
+    throw new PreventiveServerError('bad_request', 'Periode tidak valid.');
+  }
+  return period as PreventivePeriod;
+};
+
+export const deletePreventivePhotos = async (
+  input: { accessToken: unknown; period: unknown; equipmentNumber: unknown; photoIndexes: unknown },
+  deps: ServerDeps,
+): Promise<DeletePhotosResult> => {
+  await requireLoggedIn(input.accessToken, deps);
+  const period = validatePeriod(input.period);
+  if (typeof input.equipmentNumber !== 'string' || !isValidEquipmentNumber(input.equipmentNumber)) {
+    throw new PreventiveServerError('bad_request', 'Nomor equipment tidak valid.');
+  }
+  const indexes = normalizePhotoIndexes(input.photoIndexes);
+  return deletePhotosFrom({ table: 'preventive_photo_log', idColumn: 'equipment_number', id: input.equipmentNumber }, period, indexes, deps);
+};
+
+/** Hapus foto group (log preventive_group_photo_log). Aturan sama dengan foto peralatan. Wajib login. */
+export const deletePreventiveGroupPhotos = async (
+  input: { accessToken: unknown; period: unknown; groupId: unknown; photoIndexes: unknown },
+  deps: ServerDeps,
+): Promise<DeletePhotosResult> => {
+  await requireLoggedIn(input.accessToken, deps);
+  const period = validatePeriod(input.period);
+  if (!isValidGroupId(input.groupId)) throw new PreventiveServerError('bad_request', 'Group tidak valid.');
+  const indexes = normalizePhotoIndexes(input.photoIndexes);
+  return deletePhotosFrom({ table: 'preventive_group_photo_log', idColumn: 'group_id', id: input.groupId }, period, indexes, deps);
 };

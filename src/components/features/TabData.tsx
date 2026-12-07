@@ -9,6 +9,7 @@ import { PersonelManager } from './personel/PersonelManager';
 import { SparepartManager } from './SparepartManager';
 import { CloudinarySettingsPanel } from './CloudinarySettingsPanel';
 import { PreventiveAssetManager } from './preventive-assets/PreventiveAssetManager';
+import { PreventiveGroupManager } from './preventive-assets/PreventiveGroupManager';
 import { TipEquipmentConfig } from './tip-config/TipEquipmentConfig';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 
@@ -176,7 +177,8 @@ const LocalDataEditor: React.FC = () => {
           <AssetManager />
         </div>
       ) : activeSubTab === 'peralatan_preventive' ? (
-        <div className="p-2.5 sm:p-4 md:p-6 bg-slate-50 min-h-[500px]">
+        <div className="p-2.5 sm:p-4 md:p-6 bg-slate-50 min-h-[500px] space-y-8">
+          <PreventiveGroupManager />
           <PreventiveAssetManager />
         </div>
       ) : activeSubTab === 'checklist_config' ? (

@@ -57,7 +57,7 @@ export const signCloudinaryParams = (params: SignParams, apiSecret: string): str
   return createHash('sha1').update(toSign + apiSecret).digest('hex');
 };
 
-interface Config {
+export interface Config {
   cloudName: string;
   apiKey: string;
   apiSecret: string;
@@ -65,7 +65,7 @@ interface Config {
   serviceKey: string;
 }
 
-const readConfig = (env: ServerDeps['env']): Config => {
+export const readConfig = (env: ServerDeps['env']): Config => {
   const pick = (...names: string[]): string => {
     for (const n of names) {
       const v = env[n]?.trim();
@@ -105,7 +105,7 @@ const validateInput = (period: unknown, equipmentNumber: unknown): { period: Pre
   return { period: period as PreventivePeriod, equipmentNumber };
 };
 
-const callUpstream = async (deps: ServerDeps, url: string, init: RequestInit, what: string): Promise<Response> => {
+export const callUpstream = async (deps: ServerDeps, url: string, init: RequestInit, what: string): Promise<Response> => {
   try {
     return await deps.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch {
@@ -113,7 +113,7 @@ const callUpstream = async (deps: ServerDeps, url: string, init: RequestInit, wh
   }
 };
 
-const supabaseHeaders = (serviceKey: string): Record<string, string> => ({
+export const supabaseHeaders = (serviceKey: string): Record<string, string> => ({
   apikey: serviceKey,
   Authorization: `Bearer ${serviceKey}`,
 });

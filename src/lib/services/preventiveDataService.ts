@@ -4,6 +4,8 @@
 import { supabase } from '../supabaseClient';
 import type { PreventiveAsset } from '../utils/preventiveGrouping';
 import type { PeriodKeys, PhotoLogRow } from '../utils/preventiveStatus';
+import { groupRowId } from '../utils/preventiveGroups';
+import type { PreventiveGroup } from '../utils/preventiveGroups';
 import { parseServerTime } from '../utils/preventiveImage';
 
 interface AssetRow {
@@ -15,13 +17,14 @@ interface AssetRow {
   periods: string[] | null;
   active: boolean;
   synced_at: string | null;
+  group_id: string | null;
 }
 
 /** Daftar peralatan = salinan daftar PRIMA (Preventive > Maintenance > Electronica > Soekarno-Hatta > Terminal 2). */
 export async function fetchPreventiveAssets(): Promise<PreventiveAsset[]> {
   const { data, error } = await supabase
     .from('prima_assets')
-    .select('equipment_number,name,asset_type,location_group,location_override,periods,active,synced_at')
+    .select('equipment_number,name,asset_type,location_group,location_override,periods,active,synced_at,group_id')
     .order('name', { ascending: true })
     .limit(2000);
   if (error) throw new Error('Daftar peralatan tidak dapat dimuat.');
@@ -34,7 +37,28 @@ export async function fetchPreventiveAssets(): Promise<PreventiveAsset[]> {
     periods: r.periods ?? [],
     active: r.active,
     syncedAt: r.synced_at,
+    groupId: r.group_id,
   }));
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  sort_order: number;
+  qr_public_id: string | null;
+  qr_target: string | null;
+}
+
+/** Group asset (preventive_groups), urut menurut sort_order lalu nama. */
+export async function fetchPreventiveGroups(): Promise<PreventiveGroup[]> {
+  const { data, error } = await supabase
+    .from('preventive_groups')
+    .select('id,name,sort_order,qr_public_id,qr_target')
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true })
+    .limit(500);
+  if (error) throw new Error('Daftar group asset tidak dapat dimuat.');
+  return ((data ?? []) as GroupRow[]).map((r) => ({ id: r.id, name: r.name, sortOrder: r.sort_order, qrPublicId: r.qr_public_id, qrTarget: r.qr_target }));
 }
 
 export interface ServerClock {
@@ -58,15 +82,36 @@ export async function fetchServerClock(): Promise<ServerClock> {
   };
 }
 
-/** Log foto untuk kunci periode berjalan (maks 3 periode x jumlah aset x 10 foto; satu foto per baris log). */
+/**
+ * Log foto untuk kunci periode berjalan (maks 3 periode x jumlah aset x 10 foto; satu foto per baris log), termasuk foto
+ * per group yang dimasukkan dengan "nomor equipment" semu GRP:{id} (lihat groupRowId).
+ */
 export async function fetchPhotoLog(keys: PeriodKeys): Promise<PhotoLogRow[]> {
-  const { data, error } = await supabase
-    .from('preventive_photo_log')
-    .select('period,equipment_number,period_key,photo_index,secure_url,cloudinary_version,uploaded_at')
-    .in('period_key', [keys.DAILY, keys.WEEKLY, keys.MONTHLY])
-    .limit(10000);
-  if (error) throw new Error('Status foto tidak dapat dimuat.');
-  return (data ?? []) as PhotoLogRow[];
+  const periodKeys = [keys.DAILY, keys.WEEKLY, keys.MONTHLY];
+  const [equipment, groups] = await Promise.all([
+    supabase
+      .from('preventive_photo_log')
+      .select('period,equipment_number,period_key,photo_index,secure_url,cloudinary_version,uploaded_at')
+      .in('period_key', periodKeys)
+      .limit(10000),
+    supabase
+      .from('preventive_group_photo_log')
+      .select('period,group_id,period_key,photo_index,secure_url,cloudinary_version,uploaded_at')
+      .in('period_key', periodKeys)
+      .limit(10000),
+  ]);
+  if (equipment.error) throw new Error('Status foto tidak dapat dimuat.');
+  const rows = (equipment.data ?? []) as PhotoLogRow[];
+  // Foto group hanya tambahan: bila tabelnya tidak terbaca, foto peralatan tetap tampil.
+  if (groups.error) {
+    console.warn('Foto group asset tidak dapat dimuat:', groups.error.message);
+    return rows;
+  }
+  const groupRows = ((groups.data ?? []) as (Omit<PhotoLogRow, 'equipment_number'> & { group_id: string })[]).map(({ group_id, ...r }) => ({
+    ...r,
+    equipment_number: groupRowId(group_id),
+  }));
+  return [...rows, ...groupRows];
 }
 
 let qrCodesPromise: Promise<Record<string, string>> | null = null;

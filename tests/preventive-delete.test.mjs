@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { deletePreventivePhotos, normalizePhotoIndexes } from '../src/lib/server/preventiveDelete.server.ts';
-import { groupAssetNameFromQrPublicId, listPreventiveQrCodes } from '../src/lib/server/preventiveQr.server.ts';
+import { listPreventiveQrCodes } from '../src/lib/server/preventiveQr.server.ts';
 import {
   buildSavedMap,
   deletedMarkKey,
@@ -146,28 +146,23 @@ test('buildSavedMap + dropDeletedPhotos bekerja pada baris log', () => {
 });
 
 // ---------- QR group asset ----------
-test('QR group: nama berkas -> nama group asset OPTIMA; berkas lain diabaikan', () => {
-  const f = 'PRIMA/QR CODE/GROUP ASSET/';
-  assert.equal(groupAssetNameFromQrPublicId(`${f}ACCESS_CONTROL_SYSTEM_TERMINAL_D`), 'ACCESS CONTROL SYSTEM TERMINAL D');
-  assert.equal(groupAssetNameFromQrPublicId(`${f}ACCESS_CONTROL_SYSTEM_TERMINAL_F`), 'ACCESS CONTROL SYSTEM TERMINAL F');
-  assert.equal(groupAssetNameFromQrPublicId(`${f}ACCESS_CONTROL_SYSTEM_BREAKDOWN_DAN_LIFT`), 'ACCESS CONTROL SYSTEM BREAKDOWN & LIFT');
-  assert.equal(groupAssetNameFromQrPublicId(`${f}ACCESS_CONTROL_SYSTEM_TERMINAL_Z`), null);
-  assert.equal(groupAssetNameFromQrPublicId(`${f}catatan`), null);
-  assert.equal(groupAssetNameFromQrPublicId('PRIMA/QR CODE/X-RAY KABIN/ESE011000074758_X'), null);
-});
-
-test('daftar QR memuat QR group dengan kunci nama group, QR peralatan tetap per nomor equipment', async () => {
+test('daftar QR memuat QR group dengan kunci public_id, QR peralatan tetap per nomor equipment', async () => {
   const res = (publicId) => ({ public_id: publicId, secure_url: `https://res.cloudinary.com/wha6e7fj/image/upload/v1/${encodeURI(publicId)}.jpg`, created_at: '2026-12-07T08:29:40Z' });
   const fetch = async () =>
     json({
       resources: [
         res('PRIMA/QR CODE/GROUP ASSET/ACCESS_CONTROL_SYSTEM_TERMINAL_D'),
-        res('PRIMA/QR CODE/GROUP ASSET/ACCESS_CONTROL_SYSTEM_BREAKDOWN_DAN_LIFT'),
+        res('PRIMA/QR CODE/GROUP ASSET/GROUP_BARU_1a2b3c4d'),
         res('PRIMA/QR CODE/X-RAY KABIN/ESE011000074758_X_Ray_Kabin_SSCP_E'),
+        res('PRIMA/QR CODE/GROUP ASSET/'),
       ],
     });
   const map = await listPreventiveQrCodes({ env: ENV, fetch });
-  assert.deepEqual(Object.keys(map).sort(), ['ACCESS CONTROL SYSTEM BREAKDOWN & LIFT', 'ACCESS CONTROL SYSTEM TERMINAL D', 'ESE011000074758']);
+  assert.deepEqual(Object.keys(map).sort(), [
+    'ESE011000074758',
+    'PRIMA/QR CODE/GROUP ASSET/ACCESS_CONTROL_SYSTEM_TERMINAL_D',
+    'PRIMA/QR CODE/GROUP ASSET/GROUP_BARU_1a2b3c4d',
+  ]);
 });
 
 // ---------- struktur UI ----------
@@ -178,6 +173,8 @@ test('UI: tombol hapus foto + dialog pilih foto terpasang; QR group hanya di kar
   assert.match(row, /<DeletePhotosDialog/);
   const dialog = read('src/components/features/preventive/DeletePhotosDialog.tsx');
   assert.match(dialog, /role=\{single \? undefined : 'checkbox'\}/);
-  assert.match(read('src/components/features/TabPreventive.tsx'), /g\.key\.startsWith\('grup:'\) \? qrUrls\[g\.title\]/);
-  assert.match(read('src/components/features/preventive/PreventiveGroupCard.tsx'), /data-testid="preventive-group-qr"/);
+  const card = read('src/components/features/preventive/PreventiveGroupCard.tsx');
+  assert.match(card, /data-testid="preventive-group-photo"/);
+  assert.match(card, /data-testid="preventive-group-no-qr"/);
+  assert.match(card, /qrUrls\[group\.groupInfo\.qrPublicId\]/);
 });

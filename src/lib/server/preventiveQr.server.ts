@@ -7,7 +7,7 @@
 // equipment di awal nama berkas, bukan nama yang ditebak dari data aset.
 
 import { isValidEquipmentNumber } from '../utils/preventivePeriod.ts';
-import { GROUP_ASSET_ORDER } from '../utils/preventiveGrouping.ts';
+import { isGroupQrPublicId } from '../utils/preventiveGroups.ts';
 
 export const QR_ROOT_FOLDER = 'PRIMA/QR CODE';
 /** Spasi pada nama folder di-escape karena ekspresi Search API Cloudinary bergaya Lucene. */
@@ -73,21 +73,6 @@ export const equipmentNumberFromQrPublicId = (publicId: string): string | null =
   return isValidEquipmentNumber(eq) ? eq : null;
 };
 
-/** Folder QR kartu group asset OPTIMA (Terminal D/E/F, Breakdown & Lift), bukan QR per peralatan. */
-export const GROUP_QR_FOLDER = `${QR_ROOT_FOLDER}/GROUP ASSET`;
-
-/**
- * Nama group asset dari public_id "PRIMA/QR CODE/GROUP ASSET/ACCESS_CONTROL_SYSTEM_TERMINAL_D", atau null bila bukan
- * berkas QR group yang dikenal. Nama berkas: "_" = spasi, "_DAN_" = " & ". Hanya nama di GROUP_ASSET_ORDER yang diterima,
- * jadi berkas lain di folder itu tidak pernah menjadi kunci peta.
- */
-export const groupAssetNameFromQrPublicId = (publicId: string): string | null => {
-  if (!publicId.startsWith(`${GROUP_QR_FOLDER}/`)) return null;
-  const base = publicId.slice(publicId.lastIndexOf('/') + 1);
-  const name = base.replace(/_DAN_/g, ' & ').replace(/_/g, ' ').toUpperCase();
-  return (GROUP_ASSET_ORDER as readonly string[]).includes(name) ? name : null;
-};
-
 export interface QrResource {
   publicId: string;
   url: string;
@@ -129,10 +114,10 @@ const collectQrResources = async (deps: QrDeps): Promise<{ equipment: Map<string
     for (const r of body.resources ?? []) {
       if (!r.public_id || !r.secure_url?.startsWith('https://')) continue;
       const createdAt = r.created_at ?? '';
-      const groupName = groupAssetNameFromQrPublicId(r.public_id);
-      const key = groupName ?? equipmentNumberFromQrPublicId(r.public_id);
+      const isGroup = isGroupQrPublicId(r.public_id);
+      const key = isGroup ? r.public_id : equipmentNumberFromQrPublicId(r.public_id);
       if (!key) continue;
-      const target = groupName ? groups : best;
+      const target = isGroup ? groups : best;
       const prev = target.get(key);
       if (!prev || createdAt > prev.createdAt) target.set(key, { publicId: r.public_id, url: r.secure_url, createdAt });
     }
@@ -146,9 +131,9 @@ const collectQrResources = async (deps: QrDeps): Promise<{ equipment: Map<string
 export const listQrResources = async (deps: QrDeps): Promise<Map<string, QrResource>> => (await collectQrResources(deps)).equipment;
 
 /**
- * Peta URL gambar QR (https): kunci nomor equipment untuk QR peralatan, dan nama group asset OPTIMA
- * (mis. "ACCESS CONTROL SYSTEM TERMINAL D") untuk QR kartu group. Kedua jenis kunci tidak pernah bertabrakan
- * karena nomor equipment selalu berbentuk ESE + angka.
+ * Peta URL gambar QR (https): kunci nomor equipment untuk QR peralatan, dan public_id lengkap
+ * ("PRIMA/QR CODE/GROUP ASSET/...") untuk QR kartu group; group menyimpan public_id-nya di preventive_groups.qr_public_id.
+ * Kedua jenis kunci tidak pernah bertabrakan karena nomor equipment selalu berbentuk ESE + angka.
  */
 export const listPreventiveQrCodes = async (deps: QrDeps): Promise<Record<string, string>> => {
   const { equipment, groups } = await collectQrResources(deps);

@@ -1,13 +1,14 @@
 // src/lib/utils/preventiveGrouping.ts
 // Pengelompokan, pencarian, dan filter daftar aset tab Preventive:
-//   - Access Control System: group asset OPTIMA (Terminal D/E/F, Breakdown & Lift) -> aset (groupAssetsByGroupAsset);
-//     aset yang tidak cocok dengan group mana pun tetap tipe aset -> lokasi -> aset (groupAssets).
+//   - Group asset (data di preventive_groups, dikelola di tab Data; bawaan: Access Control System Terminal D/E/F,
+//     Breakdown & Lift) -> aset (groupAssetsByGroupAsset); aset tanpa group tetap tipe aset -> lokasi -> aset (groupAssets).
 //   - Peralatan pemeriksaan (X-Ray, WTMD, ETD, HHMD, Body Scanner): tempat -> aset, diurutkan per line (groupAssetsByPlace).
 //   - Aset di gudang (location_override = 'Gudang'): tidak dihitung preventif, tampil di area tersendiri (groupWarehouse).
 // Modul murni agar bisa diuji langsung.
 
 import { PERIOD_CODE, PREVENTIVE_ASSET_TYPES } from '../data/preventiveTypes.ts';
 import type { PreventiveAssetType, PreventivePeriod } from '../data/preventiveTypes.ts';
+import type { PreventiveGroup } from './preventiveGroups.ts';
 
 export const UNMAPPED_LOCATION = 'Lokasi belum terpetakan';
 
@@ -25,6 +26,8 @@ export interface PreventiveAsset {
   active: boolean;
   /** Waktu baris ini terakhir disalin dari PRIMA (prima_assets.synced_at). */
   syncedAt?: string | null;
+  /** Group asset (preventive_groups.id) tempat aset ini menjadi anggota; null = tidak masuk group mana pun. */
+  groupId?: string | null;
 }
 
 export interface LocationGroup {
@@ -176,31 +179,9 @@ const comparePlace = (a: string, b: string): number => {
   return placeRank(a) - placeRank(b) || collator.compare(a, b);
 };
 
-/** Group asset Access Control System di OPTIMA (nama persis seperti di OPTIMA), dalam urutan tampil. */
-export const GROUP_ASSET_ORDER = [
-  'ACCESS CONTROL SYSTEM TERMINAL D',
-  'ACCESS CONTROL SYSTEM TERMINAL E',
-  'ACCESS CONTROL SYSTEM TERMINAL F',
-  'ACCESS CONTROL SYSTEM BREAKDOWN & LIFT',
-] as const;
-
-/**
- * Group asset OPTIMA tempat aset Access Control System ini berada, dibaca dari namanya di PRIMA:
- *   "... Pintu Avio|Rampout|BL|Arrival D1" -> TERMINAL D (E, F menyusul huruf di nama)
- *   "... Pintu Breakdown ...", "Lift Difable|Barang ...", "HBSCP Umrah", "Ruang Monitoring" -> BREAKDOWN & LIFT
- * null bila nama tidak cocok (mis. aset baru); aset itu tetap tampil lewat groupAssets.
- */
-export const groupAssetName = (asset: Pick<PreventiveAsset, 'name' | 'assetType'>): string | null => {
-  if (asset.assetType !== 'ACCESS CONTROL SYSTEM') return null;
-  const terminal = asset.name.match(/\b(?:Avio|Rampout|BL|Arrival)\s+([DEF])\d+\s*$/i);
-  if (terminal) return `ACCESS CONTROL SYSTEM TERMINAL ${terminal[1].toUpperCase()}`;
-  if (/\b(?:Breakdown|Lift\s+(?:Difable|Barang)|HBSCP\s+Umrah|Ruang\s+Monitoring)\b/i.test(asset.name)) {
-    return 'ACCESS CONTROL SYSTEM BREAKDOWN & LIFT';
-  }
-  return null;
-};
-
 export interface GroupAssetCard {
+  /** Group asset (data di preventive_groups). */
+  group: PreventiveGroup;
   /** Nama group asset, mis. "ACCESS CONTROL SYSTEM TERMINAL D". */
   name: string;
   /** Jumlah aset group ini pada periode terpilih (tidak terpengaruh pencarian/filter). */
@@ -210,39 +191,49 @@ export interface GroupAssetCard {
   assets: PreventiveAsset[];
 }
 
-/** Access Control System per group asset OPTIMA. Aset yang tidak cocok dengan group mana pun dilewati. */
+/** Aset ini anggota salah satu group yang dikenal (bukan peralatan pemeriksaan per tempat). */
+export const isGroupedAsset = (asset: Pick<PreventiveAsset, 'groupId' | 'assetType'>, groups: readonly PreventiveGroup[]): boolean =>
+  !isPlaceAssetType(asset.assetType) && !!asset.groupId && groups.some((g) => g.id === asset.groupId);
+
+/**
+ * Aset per group asset (data di preventive_groups), urut menurut sort_order lalu nama. Aset tanpa group, atau dengan
+ * group yang tidak dikenal, dilewati dan tetap tampil lewat groupAssets. Group tanpa aset yang lolos
+ * pencarian/filter tidak ditampilkan.
+ */
 export const groupAssetsByGroupAsset = (
   assets: PreventiveAsset[],
   period: PreventivePeriod,
   statusOf: (asset: PreventiveAsset) => RowStatus,
   options: GroupOptions,
+  groups: readonly PreventiveGroup[],
 ): GroupAssetCard[] => {
   const q = options.query.trim().toLowerCase();
   const byGroup = new Map<string, { all: PreventiveAsset[]; visible: PreventiveAsset[] }>();
 
   for (const asset of countedAssetsForPeriod(assets, period)) {
-    const name = groupAssetName(asset);
-    if (name === null) continue;
-    let bucket = byGroup.get(name);
-    if (!bucket) byGroup.set(name, (bucket = { all: [], visible: [] }));
+    if (!isGroupedAsset(asset, groups)) continue;
+    const id = asset.groupId as string;
+    let bucket = byGroup.get(id);
+    if (!bucket) byGroup.set(id, (bucket = { all: [], visible: [] }));
     bucket.all.push(asset);
     if ((q === '' || matchesQuery(asset, q)) && matchesFilter(statusOf(asset), options.filter)) {
       bucket.visible.push(asset);
     }
   }
 
-  const order = GROUP_ASSET_ORDER as readonly string[];
   const cards: GroupAssetCard[] = [];
-  for (const [name, bucket] of byGroup) {
-    if (bucket.visible.length === 0) continue;
+  for (const group of [...groups].sort((x, y) => x.sortOrder - y.sortOrder || collator.compare(x.name, y.name))) {
+    const bucket = byGroup.get(group.id);
+    if (!bucket || bucket.visible.length === 0) continue;
     cards.push({
-      name,
+      group,
+      name: group.name,
       total: bucket.all.length,
       saved: bucket.all.filter((a) => statusOf(a) === 'saved').length,
       assets: [...bucket.visible].sort((x, y) => x.equipmentNumber.localeCompare(y.equipmentNumber)),
     });
   }
-  return cards.sort((x, y) => order.indexOf(x.name) - order.indexOf(y.name));
+  return cards;
 };
 
 export interface PlaceGroup {
