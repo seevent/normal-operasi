@@ -129,3 +129,25 @@ test('TabPreventive: Access Control memakai pengelompokan lama, peralatan lain p
   assert.match(tab, /groupAssets\(assets\.filter\(\(a\) => !isPlaceAssetType\(a\.assetType\) && !isGroupedAsset\(a, assetGroups\)\)/);
   assert.match(tab, /groupAssetsByGroupAsset\(/);
 });
+
+// ---- Group asset OPTIMA untuk peralatan pemeriksaan (PSCP D, HBSCP 1.1 - 2.3, T2 CUSTOM, ...) ----
+import { groupAssetsByGroupAsset, isGroupedAsset } from '../src/lib/utils/preventiveGrouping.ts';
+
+test('peralatan pemeriksaan anggota group: tampil di kartu group, urut per line; tidak lagi di kartu tempat', () => {
+  const groups = [{ id: 'g-pscp-d', name: 'PSCP D', sortOrder: 10, qrPublicId: null, qrTarget: null }];
+  const withGroup = assets.map((a) => (a.locationGroup === 'PSCP D' && a.active ? { ...a, groupId: 'g-pscp-d' } : a));
+  assert.equal(isGroupedAsset(withGroup.find((a) => a.assetType === 'X-RAY KABIN'), groups), true);
+  const [card] = groupAssetsByGroupAsset(withGroup, 'DAILY', idle, all, groups);
+  assert.equal(card.name, 'PSCP D');
+  assert.deepEqual(card.assets.map((a) => a.name), [
+    'X-Ray Kabin PSCP D No.1',
+    'Walk Through Metal Detector PSCP 2D No.1',
+    'Handheld Metal Detector PSCP 2D No.1',
+    'X-Ray Kabin PSCP D No.2',
+    'Body Scanner PSCP 2D No.2',
+    'ETD Desktop PSCP 2D',
+  ]);
+  // Seperti TabPreventive: kartu tempat hanya untuk aset yang tidak masuk group.
+  const places = groupAssetsByPlace(withGroup.filter((a) => !isGroupedAsset(a, groups)), 'DAILY', idle, all);
+  assert.deepEqual(places.find((p) => p.location === 'PSCP D')?.assets.map((a) => a.name), ['Walk Through Metal Detector PSCP 2D No.9']);
+});

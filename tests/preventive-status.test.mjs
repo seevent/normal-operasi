@@ -96,3 +96,27 @@ test('mergeSavedEntries: foto dari dua sumber digabung per nomor; periode berbed
   const lain = entry([photo(1, 1)], '2026-10-19');
   assert.equal(mergeSavedEntries(lain, b), b, 'catatan periode lama dibuang');
 });
+
+// ---- Status lewat foto group (Storing → foto group Preventive Daily) ----
+import { deriveAssetStatus } from '../src/lib/utils/preventiveStatus.ts';
+
+test('aset tanpa foto sendiri + foto group periode berjalan -> saved lewat group', () => {
+  assert.deepEqual(deriveAssetStatus(undefined, undefined, saved(), KEYS.DAILY), { status: 'saved', via: 'group' });
+});
+
+test('foto sendiri didahulukan atas foto group', () => {
+  assert.deepEqual(deriveAssetStatus(undefined, saved(), saved(), KEYS.DAILY), { status: 'saved', via: 'self' });
+});
+
+test('foto group periode kemarin tidak membuat aset Tersimpan hari ini', () => {
+  assert.deepEqual(deriveAssetStatus(undefined, undefined, saved({ periodKey: '2026-10-19' }), KEYS.DAILY), { status: 'idle', via: null });
+});
+
+test('tanpa foto group: perilaku lama (uploading/failed/idle)', () => {
+  assert.deepEqual(deriveAssetStatus({ status: 'failed', periodKey: KEYS.DAILY, error: 'x' }, undefined, undefined, KEYS.DAILY), { status: 'failed', via: null });
+  assert.deepEqual(deriveAssetStatus(undefined, undefined, undefined, KEYS.DAILY), { status: 'idle', via: null });
+});
+
+test('unggahan sendiri gagal tetapi group tersimpan -> tetap saved lewat group', () => {
+  assert.deepEqual(deriveAssetStatus({ status: 'failed', periodKey: KEYS.DAILY, error: 'x' }, undefined, saved(), KEYS.DAILY), { status: 'saved', via: 'group' });
+});

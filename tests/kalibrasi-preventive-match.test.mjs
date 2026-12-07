@@ -123,18 +123,31 @@ test('di luar SSCP, dua aset bernama sama tanpa nomor + titik tertentu tetap amb
 });
 
 test('nomor yang tidak ada di PRIMA dilaporkan, tidak dipetakan ke nomor lain', () => {
-  // Body Scanner PSCP Umrah titik 5 -> No.4 dan 7 -> No.6 (ketetapan pengguna); titik 3 tidak punya padanan.
+  // Body Scanner PSCP Umrah titik 3 tidak punya padanan.
   const r = matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', '3')], ASSETS);
   assert.deepEqual(numbersOf(r), []);
   assert.deepEqual(r.unmatched, [{ label: 'Body Scanner PSCP Umrah 3', reason: REASON_NO_ASSET }]);
 });
 
-test('Body Scanner PSCP Umrah: titik 2 = No.2, titik 5 = No.4, titik 7 = No.6', () => {
+test('Body Scanner PSCP Umrah sebelum ganti nama: titik 2 = No.2, titik 5 = No.4, titik 7 = No.6', () => {
   const assets = [...ASSETS, a('ESE071000074800', 'BODY SCANNER', 'Body Scanner PSCP Umrah No.6')];
   const one = (t) => numbersOf(matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', t)], assets));
   assert.deepEqual(one('2'), ['ESE071000074798']);
   assert.deepEqual(one('5'), ['ESE071000074799']);
   assert.deepEqual(one('7'), ['ESE071000074800']);
+});
+
+test('Body Scanner PSCP Umrah sesudah ganti nama (No.5 / No.7, sama dengan OPTIMA): titik 5 / 7 tetap aset yang sama', () => {
+  const assets = [
+    ...ASSETS.filter((x) => x.equipmentNumber !== 'ESE071000074799'),
+    a('ESE071000074799', 'BODY SCANNER', 'Body Scanner PSCP Umrah No.5'),
+    a('ESE071000074800', 'BODY SCANNER', 'Body Scanner PSCP Umrah No.7'),
+  ];
+  const one = (t) => numbersOf(matchKalibrasiToPreventive([entry(['Body Scanner'], 'PSCP Umrah', t)], assets));
+  assert.deepEqual(one('2'), ['ESE071000074798']);
+  assert.deepEqual(one('5'), ['ESE071000074799']);
+  assert.deepEqual(one('7'), ['ESE071000074800']);
+  assert.deepEqual(one('4'), []);
 });
 
 test('nama berbeda yang sudah ditetapkan sama dipetakan ke aset PRIMA-nya', () => {

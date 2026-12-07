@@ -60,6 +60,25 @@ export const deriveStatus = (
   return 'idle';
 };
 
+/** Dari mana status "Tersimpan" sebuah aset: foto aset itu sendiri, atau foto group asset tempat ia menjadi anggota. */
+export type SavedVia = 'self' | 'group' | null;
+
+/**
+ * Status aset anggota group asset. Foto sendiri selalu didahulukan; bila tidak ada, foto group periode berjalan
+ * menjadikan aset "Tersimpan" (via 'group'). Foto group dihapus atau periode berganti -> kembali ke status sendiri.
+ */
+export const deriveAssetStatus = (
+  local: LocalEntry | undefined,
+  own: SavedEntry | undefined,
+  group: SavedEntry | undefined,
+  currentKey: string,
+): { status: RowStatus; via: SavedVia } => {
+  const status = deriveStatus(local, own, currentKey);
+  if (status === 'saved') return { status, via: 'self' };
+  if (group && group.periodKey === currentKey) return { status: 'saved', via: 'group' };
+  return { status, via: null };
+};
+
 /**
  * Buang percobaan lokal milik periode yang sudah berganti. Foto yang gagal kemarin tidak boleh
  * di-Retry otomatis menjadi foto hari ini.

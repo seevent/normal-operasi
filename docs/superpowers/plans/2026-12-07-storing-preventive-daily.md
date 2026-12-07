@@ -2,7 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** belum diterapkan. Menggantikan plan v1/v2. Task 8 menunggu keputusan pengguna P1/P2/P3 (spec, "Revisi v3").
+**Status:** Task 1-6 diterapkan (7 Des 2026). Group mengikuti Group Asset OPTIMA (10 group, 101 aset) lewat migrasi
+`supabase/migrations/20261207150000_preventive_groups_place_assets.sql`, yang BELUM diterapkan ke database produksi
+(menunggu persetujuan pengguna). QR group diunggah lewat tab Data. Task 8 diganti skill PRIMA group-daily/weekly (di luar repo).
+QA tampilan: `docs/superpowers/specs/assets/2026-12-07-storing-preventive-daily/impl-*.png` (respons Supabase dimodifikasi di browser
+menyerupai keadaan setelah migrasi + 1 foto group PSCP E; tidak ada tulis ke database). Unggah sungguhan belum diuji.
 
 **Goal:** Kolase Storing tersimpan sebagai foto group Preventive Daily untuk tiap group yang tersentuh laporan, dan foto group menjadikan setiap aset anggotanya "Tersimpan". Group bisa dibuat untuk peralatan tempat (PSCP, SSCP, HBSCP, dst.).
 

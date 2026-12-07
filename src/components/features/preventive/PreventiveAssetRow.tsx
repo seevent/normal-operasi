@@ -24,6 +24,8 @@ interface Props {
   /** Pengganti nomor equipment di baris (mis. baris foto group yang tidak punya nomor equipment). */
   idLabel?: string;
   status: RowStatus;
+  /** Tersimpan karena foto group asset (aset ini belum punya foto sendiri). */
+  viaGroup?: boolean;
   /** Percobaan unggah di perangkat ini (hanya periode berjalan): sedang berjalan atau gagal. */
   local?: LocalEntry;
   saved?: SavedEntry;
@@ -68,7 +70,7 @@ const Thumb: React.FC<{ url: string; px: number }> = ({ url, px }) => (
   />
 );
 
-const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
+const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGroup, local, saved, qrUrl, warning, disabled, onPick, onRetry, onDeletePhotos, selectable, selected, onToggleSelect }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -140,6 +142,11 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, local
             {badge.icon}
             {badge.label}
           </span>
+          {viaGroup && status === 'saved' && !busy && (
+            <span className="inline-flex items-center rounded-full border border-teal-300 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800" data-testid="preventive-via-group">
+              lewat foto group
+            </span>
+          )}
           {photos.length > 1 && (
             <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700">
               {photos.length} foto

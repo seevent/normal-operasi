@@ -187,13 +187,16 @@ export interface GroupAssetCard {
   /** Jumlah aset group ini pada periode terpilih (tidak terpengaruh pencarian/filter). */
   total: number;
   saved: number;
-  /** Aset yang lolos pencarian dan filter, berurutan menurut nomor equipment (urutan di OPTIMA). */
+  /** Aset yang lolos pencarian dan filter: per line bila group berisi peralatan pemeriksaan, selain itu menurut nomor equipment (urutan di OPTIMA). */
   assets: PreventiveAsset[];
 }
 
-/** Aset ini anggota salah satu group yang dikenal (bukan peralatan pemeriksaan per tempat). */
-export const isGroupedAsset = (asset: Pick<PreventiveAsset, 'groupId' | 'assetType'>, groups: readonly PreventiveGroup[]): boolean =>
-  !isPlaceAssetType(asset.assetType) && !!asset.groupId && groups.some((g) => g.id === asset.groupId);
+/**
+ * Aset ini anggota salah satu group yang dikenal. Berlaku untuk semua jenis, termasuk peralatan pemeriksaan
+ * (X-Ray, WTMD, dst.) yang di OPTIMA dikelompokkan per group asset (PSCP D, HBSCP 1.1 - 2.3, T2 CUSTOM, ...).
+ */
+export const isGroupedAsset = (asset: Pick<PreventiveAsset, 'groupId'>, groups: readonly PreventiveGroup[]): boolean =>
+  !!asset.groupId && groups.some((g) => g.id === asset.groupId);
 
 /**
  * Aset per group asset (data di preventive_groups), urut menurut sort_order lalu nama. Aset tanpa group, atau dengan
@@ -230,7 +233,10 @@ export const groupAssetsByGroupAsset = (
       name: group.name,
       total: bucket.all.length,
       saved: bucket.all.filter((a) => statusOf(a) === 'saved').length,
-      assets: [...bucket.visible].sort((x, y) => x.equipmentNumber.localeCompare(y.equipmentNumber)),
+      // Group berisi peralatan pemeriksaan: urut per line seperti kartu tempat. Group Access Control: urut nomor equipment (urutan OPTIMA).
+      assets: bucket.all.some((a) => isPlaceAssetType(a.assetType))
+        ? [...bucket.visible].sort(compareByLine)
+        : [...bucket.visible].sort((x, y) => x.equipmentNumber.localeCompare(y.equipmentNumber)),
     });
   }
   return cards;

@@ -11,7 +11,6 @@ import { deleteGroup, fetchAdminGroups, saveGroup, uploadGroupQr } from '../../.
 import type { GroupDraft } from '../../../lib/services/preventiveGroupAdminService';
 import { MAX_GROUP_NAME } from '../../../lib/utils/preventiveGroups';
 import type { PreventiveGroup } from '../../../lib/utils/preventiveGroups';
-import { isPlaceAssetType } from '../../../lib/utils/preventiveGrouping';
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'Terjadi kesalahan.');
 const thumbUrl = (url: string): string => url.replace('/image/upload/', '/image/upload/c_fit,w_160/');
@@ -294,11 +293,10 @@ const GroupForm: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name ?? null;
 
-  // Peralatan pemeriksaan (X-Ray, WTMD, dst.) disusun per tempat di tab Preventive, jadi tidak bisa menjadi anggota group.
+  // Semua jenis bisa menjadi anggota, termasuk peralatan pemeriksaan (X-Ray, WTMD, dst.) seperti group asset di OPTIMA.
   const candidates = useMemo(() => {
     const q = query.trim().toLowerCase();
     return assets
-      .filter((a) => !isPlaceAssetType(a.assetType))
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.equipmentNumber.toLowerCase().includes(q))
       .sort((x, y) => x.name.localeCompare(y.name, 'id', { numeric: true }));
   }, [assets, query]);
