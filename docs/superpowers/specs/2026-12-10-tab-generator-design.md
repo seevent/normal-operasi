@@ -2,8 +2,86 @@
 
 Status: **usulan, belum diimplementasikan.** Tidak ada kode aplikasi atau skema database yang diubah.
 Screenshot mockup: `assets/2026-12-10-tab-generator/` (sumber HTML: `mockup-src/gen.mjs`).
-Screenshot di folder itu sudah versi v3. Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
+Screenshot di folder itu sudah versi **v4** (18 layar). Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
 
+
+## Revisi v4 (keputusan pengguna, 10 Des 2026) — berlaku di atas v3, v2, v1
+
+Keputusan pengguna:
+1. **Tab Generator punya Export PDF dan Excel.**
+2. Tab Kegiatan: **switch "Ganti Generator" selalu tampil** (apa pun pilihan Peralatan, termasuk kosong); **form muncul hanya saat switch menyala.** Baris Kegiatan di tabel v3 diganti.
+3. Tab Perbaikan dan Kegiatan **punya kotak preview pesan WA** → blok generator ditampilkan di kotak itu (koreksi fakta v3).
+4. **Foto wajib saat memasang kembali generator lama** (sebelumnya tertulis "keputusan saya"; kini keputusan pengguna).
+5. **S/N generator yang dipindah antar-unit otomatis lepas dari unit lama.** (Menjawab pertanyaan terbuka v3.)
+6. Di form penggantian, **isian "Catatan" (opsional)** di bawah pilihan Kondisi generator lama.
+
+### Fakta yang dicek untuk v4
+
+| Fakta | Sumber |
+|---|---|
+| Tab Perbaikan: tombol "Share Perbaikan ke WA" (`bg-[#25D366]`), di bawahnya kotak **"Preview Laporan Perbaikan (Real-time)"** (latar `#e5ddd5`, kotak putih `font-mono`) berisi `generateWA_Perbaikan(formData, isVerifikasiETD)`. | `TabPerbaikan.tsx` baris 922 (tombol), 932 (isi preview) |
+| Tab Kegiatan: tombol "Share Kegiatan ke WA", di bawahnya kotak **"Preview Laporan Kegiatan (Real-time)"** berisi `generateWA_Kegiatan(kegiatanData)`. | `TabKegiatan.tsx` baris 419 (tombol), 429 (isi preview) |
+| Karena preview memanggil fungsi pembuat pesan yang sama, blok generator yang ditambahkan ke `generateWA_Perbaikan` / `generateWA_Kegiatan` otomatis tampil di preview. | kedua berkas di atas |
+| Export Excel yang sudah ada: `excelExportService.ts` memuat `exceljs` saat dibutuhkan (`await import('exceljs')`), foto diambil di browser, diperkecil (`MAX_EDGE = 480`), lalu ditanam lewat `wb.addImage` (`shiftReportWorkbook.ts`). Tombolnya di Laporan Shift: "Export Excel", `bg-blue-600`, ikon `FileSpreadsheet`. | `excelExportService.ts`, `shiftReportWorkbook.ts`, `TabShiftReport.tsx` baris 876–886 |
+| Export PDF yang sudah ada: `generatePdfBlob(element, opt)` (`pdfService.ts`), dipakai di `TabShiftReport.tsx` dan `TabBASerahTerima.tsx` (tombol "Cetak / Export PDF"). | grep `generatePdfBlob` |
+| Ada 48 unit jenis `X-Ray` di data Penempatan (dicek di database sebelumnya, v1). | Supabase |
+
+### Export (layar 1, 4, 5, 6)
+
+- Tombol **Export PDF** dan **Export Excel** di atas ringkasan tab Generator. Export mengikuti pencarian & filter yang aktif.
+- Dialog pilihan (layar 4): generator terpasang saat ini (1 baris per posisi), opsi sertakan riwayat, opsi sertakan foto.
+- Kolom (layar 5 Excel, layar 6 PDF A4 lanskap): No · Lokasi · Tipe X-Ray · S/N Unit · Posisi · S/N Generator · Foto · Dipasang · Sumber · Catatan. Posisi tanpa data tetap muncul sebagai "Belum tercatat".
+- Teknik: memakai ulang pola yang sudah ada (ExcelJS + `addImage` untuk Excel, `generatePdfBlob` untuk PDF). Tidak ada pustaka baru.
+- *Keputusan saya, bukan permintaan pengguna*: isi dialog, urutan kolom, A4 lanskap, warna tombol PDF (merah) dan Excel (biru, sama dengan Laporan Shift), nama berkas `Generator_XRay_SSES_T2_<tanggal>.xlsx`.
+- *Belum saya uji*: berapa lama export 96 foto berjalan di HP; pada Laporan Shift foto diambil 4 sekaligus (`CONCURRENCY = 4`) dengan batas waktu 8 detik per foto.
+
+### Tab Kegiatan (layar 14, 15)
+
+| Peralatan | Switch | Form | Pilihan Unit X-Ray | Kondisi lama default |
+|---|---|---|---|---|
+| kosong / bukan X-Ray / manual | **tampil** | saat switch menyala | semua unit jenis X-Ray dari Penempatan (48 unit, tanpa Mirroring X-Ray) | Normal |
+| tipe X-Ray | **tampil** | saat switch menyala | disaring ke unit dengan tipe itu | Normal |
+
+*Keputusan saya*: daftar unit saat peralatan kosong/bukan X-Ray. Tab Perbaikan tidak berubah dari v3 (switch hanya untuk X-Ray).
+
+### Catatan (opsional)
+
+- Satu isian per generator yang diganti, di bawah Kondisi generator lama. Tidak wajib.
+- Disimpan pada **baris generator yang dilepas** (kolom baru `generator_unit.catatan_dilepas text`, null bila kosong). Ditampilkan di riwayat pada entri generator lama (layar 2), di kolom Catatan export, dan di pesan WA sebagai baris "  Catatan : …" di bawah posisi itu, **hanya bila diisi**.
+- *Keputusan saya, perlu konfirmasi pengguna*: (a) catatan menempel ke generator lama, bukan ke generator baru; (b) catatan ikut di pesan WA. Pesan WA di-parse sistem rekap eksternal (`agent.md` 2.4), dan saya tidak bisa memeriksa apakah baris tambahan itu mengganggu.
+
+### S/N dipindah antar-unit (layar 3, 13)
+
+- Saat S/N diketik, form memeriksa apakah S/N itu sedang aktif (`dilepas_pada IS NULL`) di unit/posisi lain. Bila ya, tampil keterangan ungu: tercatat di unit mana, dan bahwa generator itu otomatis dilepas dari sana.
+- Fungsi `ganti_generator` (dalam satu transaksi): untuk tiap item, bila S/N aktif di unit lain → isi `dilepas_pada = now()`, `kondisi_dilepas = 'Dipindah'`, `dipindah_ke_unit = p_unit`; lalu lepas generator lama di posisi tujuan; lalu sisipkan baris baru. Posisi di unit asal menjadi "Belum tercatat".
+- Riwayat unit asal menampilkan label **DIPINDAH KE PSCP E 4 · VERTIKAL** (layar 3). Pesan WA: "(dipindah dari PSCP E 3; lama: …)".
+- Foto tetap wajib (sama dengan pemasangan lain).
+- Kolom baru yang diusulkan: `generator_unit.dipindah_ke_unit uuid null` FK `unit_peralatan`. Nilai `kondisi_dilepas` bertambah: `Rusak | Normal | Dipindah`.
+- *Belum diputuskan*: bila S/N yang sama diketik untuk **dua posisi** dalam satu laporan, usul saya: ditolak dengan pesan galat.
+
+### Pesan WA (v4)
+
+```
+☢️ Penggantian Generator X-Ray PSCP E 2 (S/N unit 6191223) :
+• Vertikal : V-2108-0193 ➜ V-2306-0058 (lama: Rusak)
+• Horizontal : H-1904-0031 ➜ H-2305-0711 (lama: Rusak)
+  Catatan : konektor HV retak, tidak bisa dipakai ulang
+```
+Perubahan dari v3 (*keputusan saya*): judul blok memuat lokasi unit, karena di Kegiatan lokasi berupa teks bebas dan Peralatan boleh kosong, sehingga unit perlu disebut di blok. S/N lama yang belum ada datanya ditulis "(belum tercatat)", bukan "-".
+
+### Daftar screenshot v4
+1 tab Generator + tombol export · 2 riwayat (catatan di generator lama) · 3 riwayat unit asal setelah dipindah · 4 dialog export · 5 contoh Excel · 6 contoh PDF · 7 Perbaikan X-Ray switch mati · 8 Perbaikan ganti 2 generator + catatan + preview WA · 9 wajib diisi · 10 Perbaikan bukan X-Ray · 11 peringatan teks · 12 pasang kembali (foto wajib) + preview WA · 13 S/N dipindah dari unit lain + preview WA · 14 Kegiatan tanpa peralatan, switch mati (tetap tampil) · 15 Kegiatan switch menyala + pilih unit + preview WA · 16 Data › Penempatan Mesin · 17 Data › Unit Peralatan · 18 isi data awal (admin).
+
+Nama berkas layar di bagian v3/v2/v1 sudah tidak berlaku. Layar 1 menggambarkan keadaan **sebelum** contoh pemindahan di layar 13; layar 3, 5, 6 menggambarkan keadaan **sesudahnya**.
+
+### Yang belum diputuskan (v4)
+- Catatan menempel ke generator lama dan ikut di pesan WA? (lihat di atas)
+- S/N yang sama untuk dua posisi dalam satu laporan: ditolak?
+- Export: isi dan urutan kolom pada layar 5–6 adalah usulan saya.
+
+---
+
+# Revisi v3
 
 ## Revisi v3 (keputusan pengguna, 10 Des 2026) — berlaku di atas v2 dan v1
 
@@ -26,7 +104,7 @@ Keputusan pengguna:
 | Kegiatan tersimpan dengan `jenis: 'Kegiatan'` lewat `saveOperationalLog`, jadi `id_laporan` tetap tersedia untuk dirujuk. | `TabKegiatan.tsx` baris 237–243 |
 | Pesan WA Perbaikan dibuat `generateWA_Perbaikan` (`perbaikanMessage.ts`) dan dikunci tes format `tests/wa-perbaikan.test.mjs`; pesan Kegiatan dibuat `generateWA_Kegiatan` (`kegiatanMessage.ts`). | berkas tersebut |
 | `agent.md` 2.4: format WA di-parse sistem rekap eksternal. **Saya tidak bisa memeriksa** apakah sistem rekap itu menerima blok baru; blok generator hanya ditambahkan bila switch menyala, sehingga pesan tanpa penggantian generator tetap sama persis. | `agent.md` |
-| Tab Perbaikan dan Kegiatan tidak punya kotak preview pesan WA (preview hanya di Kalibrasi dan Report). Layar 9 dan 11 adalah gambaran pesan di grup WhatsApp, bukan layar aplikasi. | grep `Preview` di `src/components` |
+| ~~Tab Perbaikan dan Kegiatan tidak punya kotak preview pesan WA.~~ **SALAH, dikoreksi di v4**: keduanya punya kotak "Preview Laporan … (Real-time)". Pencarian saya waktu itu hanya di `src/components/shared`. | lihat v4 |
 
 ### Pesan WA
 
@@ -62,7 +140,7 @@ Status laporan (Pekerjaan Selesai, On Progress, dst.) tidak memengaruhi pencatat
 Nama berkas layar di bagian v2/v1 sudah tidak berlaku; pakai daftar v3.
 
 ### Yang belum diputuskan
-- S/N generator yang sedang tercatat terpasang di **unit lain** dipasang di unit ini (mis. dipindah antar-unit): ditolak, atau otomatis dilepas dari unit lama? Belum ada data yang menunjukkan kasus ini pernah terjadi; perlu keputusan pengguna.
+- ~~S/N dipindah antar-unit~~ → diputuskan di v4: otomatis dilepas dari unit lama.
 
 ---
 
