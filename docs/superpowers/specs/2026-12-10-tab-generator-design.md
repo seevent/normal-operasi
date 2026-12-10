@@ -33,7 +33,7 @@ Permintaan pengguna:
 ### Kode Sumber Bapeten (layar 1, 2, 17, 18, 19)
 - Kolom baru `unit_peralatan.kode_sumber text null`.
 - **1 kode sumber = 1 unit** dijaga database: `create unique index … on unit_peralatan (upper(btrim(kode_sumber))) where kode_sumber is not null`. Saat dobel, form menampilkan unit mana yang sudah memakai kode itu (layar 19).
-- **Tidak wajib**, karena belum ada datanya; unit tanpa kode tampil "belum diisi".
+- **Tidak wajib diisi (dikonfirmasi pengguna, 10 Des 2026).** Unit tanpa kode tampil "belum diisi"; simpan unit tetap bisa walau kode sumber kosong.
 - Diisi atau diubah **hanya di tab Data › Unit Peralatan** (wajib login), dan field-nya hanya tampil bila Jenis = X-Ray. Tidak dari Perbaikan atau Kegiatan.
 - Ditampilkan di: kartu unit tab Generator, Data › Penempatan Mesin, Data › Unit Peralatan, export (kolom Kode Sumber). Pencarian tab Generator dan Penempatan juga mencocokkan kode sumber.
 - *Keputusan saya, perlu konfirmasi*: kode sumber **tidak** ikut di pesan WA; huruf besar/kecil dianggap sama saat cek unik.
