@@ -47,5 +47,12 @@ test('tidak cocok bila kata tidak ada di data; mesin tanpa unit atau relasi tida
 test('kolom Daftar Mesin Terpasang memakai pencarian ini', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/components/features/AssetManager.tsx', import.meta.url), 'utf8');
-  assert.match(src, /matchesAssetSearch\(a, searchQuery\)/);
+  assert.match(src, /matchesAssetSearch\(a, searchQuery[,)]/);
+});
+
+test('pencarian juga mencocokkan kode sumber Bapeten dan S/N generator (extra)', () => {
+  const unit = { lokasi: { nama: 'PSCP E' }, unit_peralatan: { serial_number: '6191223', kode_sumber: 'KS-0002' }, titik_lokasi: { nomor: '2' } };
+  assert.equal(matchesAssetSearch(unit, 'ks-0002'), true);
+  assert.equal(matchesAssetSearch(unit, 'v-2306'), false);
+  assert.equal(matchesAssetSearch(unit, 'v-2306', ['V-2306-0058', 'H-1']), true);
 });

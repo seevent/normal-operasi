@@ -4,12 +4,17 @@ import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { 
   Plus, Edit2, Trash2, Loader2, Save, X, Search, 
   Cpu, Tag, ShieldCheck, Calendar, Building2, AlertCircle, 
-  CheckCircle2, Clock, Box, AlertTriangle, Layers, Zap
+  CheckCircle2, Clock, Box, AlertTriangle, Layers, Zap, Radiation
 } from 'lucide-react';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
+import { findKodeSumberOwner, isUniqueViolation, kodeSumberDobelMessage, normalizeKodeSumber, unitLabel } from '../../lib/utils/kodeSumber';
+import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
+import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
 
 export const UnitPeralatanManager: React.FC = () => {
-  const { initializeSupabaseData } = useMasterDataStore();
+  const { initializeSupabaseData, penempatanData } = useMasterDataStore();
+  const generatorRows = useGeneratorStore(s => s.rows);
   
   const [unitList, setUnitList] = useState<any[]>([]);
   const [jenisList, setJenisList] = useState<any[]>([]);
@@ -38,6 +43,8 @@ export const UnitPeralatanManager: React.FC = () => {
   const [formCustomMilik, setFormCustomMilik] = useState<string>('');
   const [formStatus, setFormStatus] = useState<string>('operasi');
   const [formCatatan, setFormCatatan] = useState<string>('');
+  const [formKodeSumber, setFormKodeSumber] = useState<string>('');
+  const isFormXRay = isXRayJenis(jenisList.find(j => j.id === formJenis)?.nama);
 
   const MILIK_OPTIONS = [
     'API',
@@ -48,6 +55,7 @@ export const UnitPeralatanManager: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    useGeneratorStore.getState().fetchGenerators(true);
   }, []);
 
   const loadData = async () => {
@@ -84,6 +92,7 @@ export const UnitPeralatanManager: React.FC = () => {
     setFormCustomMilik('');
     setFormStatus('operasi');
     setFormCatatan('');
+    setFormKodeSumber('');
     setErrorMsg('');
   };
 
@@ -114,6 +123,7 @@ export const UnitPeralatanManager: React.FC = () => {
 
     setFormStatus(unit.status || 'operasi');
     setFormCatatan(unit.catatan || '');
+    setFormKodeSumber(unit.kode_sumber || '');
     setErrorMsg('');
     setIsFormOpen(true);
   };
@@ -128,6 +138,16 @@ export const UnitPeralatanManager: React.FC = () => {
       ? (formCustomMilik.trim() || 'Lainnya') 
       : formMilik;
 
+    // Kode sumber Bapeten hanya untuk jenis X-Ray; tidak wajib; 1 kode = 1 unit.
+    const kodeSumber = isFormXRay ? normalizeKodeSumber(formKodeSumber) : null;
+    if (kodeSumber) {
+      const owner = findKodeSumberOwner(unitList, kodeSumber, editingId);
+      if (owner) {
+        setErrorMsg(kodeSumberDobelMessage(kodeSumber, unitLabel(owner, penempatanData)));
+        return;
+      }
+    }
+
     const payload: any = {
       id_tipe: formTipe,
       serial_number: formSn.trim() || null,
@@ -138,6 +158,8 @@ export const UnitPeralatanManager: React.FC = () => {
       status: formStatus,
       catatan: formCatatan.trim() || null
     };
+    // Unit non X-Ray tidak menyentuh kolom kode_sumber (field tidak tampil).
+    if (isFormXRay) payload.kode_sumber = kodeSumber;
 
     setSaving(true);
     setErrorMsg('');
@@ -162,7 +184,11 @@ export const UnitPeralatanManager: React.FC = () => {
       resetForm();
     } catch (err) {
       console.error('Error saving unit:', err);
-      setErrorMsg(getErrorMessage(err, 'Terjadi kesalahan saat menyimpan data unit.'));
+      setErrorMsg(
+        isUniqueViolation(err) && kodeSumber
+          ? kodeSumberDobelMessage(kodeSumber, 'lain (data terbaru di server)')
+          : getErrorMessage(err, 'Terjadi kesalahan saat menyimpan data unit.')
+      );
     } finally {
       setSaving(false);
     }
@@ -191,6 +217,7 @@ export const UnitPeralatanManager: React.FC = () => {
 
   // Filtered Tipe for Form Select
   const filteredTipeForForm = tipeList.filter(t => t.id_jenis === formJenis);
+  const generatorSnOf = (unitId: string) => GENERATOR_POSISI.map(posisi => ({ posisi, sn: activeGeneratorAt(generatorRows, unitId, posisi)?.serial_number || '' }));
 
   // Filter & Search List
   const displayUnits = unitList.filter(u => {
@@ -202,7 +229,9 @@ export const UnitPeralatanManager: React.FC = () => {
       const tipeMatch = u.tipe_peralatan?.nama?.toLowerCase().includes(q);
       const milikMatch = u.milik?.toLowerCase().includes(q);
       const sertMatch = u.no_sertifikasi?.toLowerCase().includes(q);
-      if (!snMatch && !tipeMatch && !milikMatch && !sertMatch) return false;
+      const kodeMatch = u.kode_sumber?.toLowerCase().includes(q);
+      const genMatch = isXRayJenis(u.tipe_peralatan?.jenis_peralatan?.nama) && generatorSnOf(u.id).some(g => g.sn.toLowerCase().includes(q));
+      if (!snMatch && !tipeMatch && !milikMatch && !sertMatch && !kodeMatch && !genMatch) return false;
     }
     return true;
   });
@@ -395,6 +424,23 @@ export const UnitPeralatanManager: React.FC = () => {
               />
             </div>
 
+            {/* 6b. KODE SUMBER BAPETEN (hanya X-Ray, tidak wajib) */}
+            {isFormXRay && (
+              <div>
+                <label className="block text-xs font-bold text-blue-900 mb-1 flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Kode Sumber (Bapeten) <span className="text-slate-400 font-normal">(Opsional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={formKodeSumber}
+                  onChange={(e) => setFormKodeSumber(e.target.value)}
+                  placeholder="Boleh kosong"
+                  className="w-full p-2.5 border border-blue-200 rounded-xl text-sm font-mono bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">Tanda unit X-Ray sudah didaftarkan ke Bapeten. 1 kode sumber untuk 1 unit. Berbeda dari Nomor Sertifikasi.</p>
+              </div>
+            )}
+
             {/* 7. TAHUN INSTALASI */}
             <div>
               <label className="block text-xs font-bold text-blue-900 mb-1 flex items-center gap-1">
@@ -467,7 +513,7 @@ export const UnitPeralatanManager: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari Serial Number, Tipe Mesin, Sertifikat, atau Kepemilikan..."
+            placeholder="Cari S/N, Tipe Mesin, Sertifikat, Kepemilikan, Kode Sumber, atau S/N Generator..."
             className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
           />
         </div>
@@ -555,6 +601,15 @@ export const UnitPeralatanManager: React.FC = () => {
                       <span className="font-semibold text-slate-700">{unit.no_sertifikasi || '-'}</span>
                     </div>
 
+                    {isXRayJenis(unit.tipe_peralatan?.jenis_peralatan?.nama) && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400 font-medium">Kode Sumber:</span>
+                        {unit.kode_sumber
+                          ? <span className="font-bold font-mono text-emerald-800">{unit.kode_sumber}</span>
+                          : <span className="italic text-slate-400">belum diisi</span>}
+                      </div>
+                    )}
+
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400 font-medium">Tahun Instalasi:</span>
                       <span className="font-semibold text-slate-700">{unit.tahun_instalasi || '-'}</span>
@@ -571,6 +626,21 @@ export const UnitPeralatanManager: React.FC = () => {
                       </div>
                     )}
                   </div>
+
+                  {isXRayJenis(unit.tipe_peralatan?.jenis_peralatan?.nama) && (
+                    <div className="mt-2 text-xs bg-amber-50/70 p-3 rounded-xl border border-amber-200/70">
+                      <p className="font-bold text-amber-900 flex items-center gap-1.5 mb-1.5">
+                        <Radiation className="w-3.5 h-3.5" /> S/N Generator
+                      </p>
+                      {generatorSnOf(unit.id).map(g => (
+                        <div key={g.posisi} className="flex justify-between items-center gap-2">
+                          <span className="text-slate-500 font-medium">{g.posisi}:</span>
+                          {g.sn ? <span className="font-bold font-mono text-slate-800 break-all text-right">{g.sn}</span> : <span className="italic text-slate-400">belum tercatat</span>}
+                        </div>
+                      ))}
+                      <p className="text-[10px] text-slate-400 mt-1.5">Hanya baca · diubah lewat Perbaikan / Kegiatan / tab Generator</p>
+                    </div>
+                  )}
                 </div>
 
                 {/* BOTTOM ACTIONS */}

@@ -62,7 +62,7 @@ Dokumentasi lengkap mengenai arsitektur, kebutuhan sistem, skema database, dan p
 ```
 src/
 ├── components/
-│   ├── App.tsx                    # Root layout: Header, Navigation 13 tab (pagination & touch swipe), Floating WA share, & AntigravityPet
+│   ├── App.tsx                    # Root layout: Header, Navigation 14 tab (pagination & touch swipe), Floating WA share, & AntigravityPet
 │   ├── features/                  # Komponen per-fitur (13 Tab Modul, Admin CRUD, Mascot)
 │   │   ├── AntigravityPet.tsx     # Maskot mesin X-Ray: pelapor status operasional & validasi (baca useAppStore.petMessage)
 │   │   ├── CloudinarySettingsPanel.tsx # Pengaturan Cloudinary CDN (Cloud Name & Upload Preset) & sync foto
@@ -77,6 +77,7 @@ src/
 │   │   ├── TabBASerahTerima.tsx   # Tab Berita Acara Serah Terima Barang & Tanda Tangan Digital
 │   │   ├── TabShiftReport.tsx     # Tab rekapitulasi shift report & diagram serviceability
 │   │   ├── TabTip.tsx             # Tab TIP performance tracker & cloud storage
+│   │   ├── TabGenerator.tsx       # Tab S/N & foto generator X-Ray per unit, riwayat, isi data awal (admin), export PDF/Excel
 │   │   ├── TabData.tsx            # Panel admin CRUD + Auth login & Cloudinary settings
 │   │   ├── AssetManager.tsx       # CRUD manajemen penempatan relasional aset
 │   │   ├── AssetMasterLokasi.tsx  # CRUD master lokasi & titik

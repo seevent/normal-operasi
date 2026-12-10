@@ -3,8 +3,9 @@
 // Modul murni tanpa akses store/jaringan supaya bisa diuji langsung.
 
 import { formatLokasiRows } from './lokasiFormat.ts';
+import { formatGeneratorBlock, type GeneratorGantiInfo } from './generatorMessage.ts';
 
-export const generateWA_Perbaikan = (formData: any, isVerifikasiETD: boolean) => {
+export const generateWA_Perbaikan = (formData: any, isVerifikasiETD: boolean, generator?: GeneratorGantiInfo | null) => {
   if (!formData.peralatan) return "Silakan pilih peralatan terlebih dahulu untuk melihat preview laporan...";
   const dateParts = formData.tanggal ? formData.tanggal.split('-') : ['','',''];
   const formattedDate = dateParts.length === 3 ? `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}` : '';
@@ -24,6 +25,9 @@ export const generateWA_Perbaikan = (formData: any, isVerifikasiETD: boolean) =>
     ...(isVerifikasiETD ? [] : [`Indikasi awal : ${formData.indikasiAwal}`])
   ].join('\n');
 
+  // Blok generator hanya ada bila switch Ganti Generator menyala (bukan untuk verifikasi ETD).
+  const generatorBlock = isVerifikasiETD ? '' : formatGeneratorBlock(generator);
+
   return `${judulLaporan}
 
 ${header}
@@ -38,7 +42,7 @@ ${formData.permasalahan}
 🪛 Tindak lanjut  : 
 ${formData.tindakLanjut}
 
-${statusIcon} Status : ${formData.status}
+${generatorBlock ? `${generatorBlock}\n\n` : ''}${statusIcon} Status : ${formData.status}
 
 Demikian laporan tindak lanjut kami sampaikan.
 Terimakasih atas perhatiannya.`;

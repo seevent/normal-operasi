@@ -17,6 +17,10 @@ import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
 import { saveOperationalLog, resolveLogShift, getOperationalShiftAndDate, fetchOnDutyPersonnel } from '../../lib/services/operationalReportService';
 import { formatLokasiRows } from '../../lib/utils/lokasiFormat';
+import { GantiGeneratorSection } from '../shared/GantiGeneratorSection';
+import { useGantiGenerator, persistGantiGenerator } from '../../lib/hooks/useGantiGenerator';
+import { isXRayTipe, mentionsGeneratorReplacement } from '../../lib/utils/generatorUnit';
+import { reportGeneratorErrors } from '../../lib/utils/generatorFormReport';
 
 export const TabPerbaikan: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -112,6 +116,17 @@ export const TabPerbaikan: React.FC = () => {
     addPhotoGroup,
     removePhotoGroup,
   } = usePhotoGroups('Perbaikan');
+
+  // === Ganti Generator: hanya untuk peralatan berjenis X-Ray (Mirroring X-Ray tidak termasuk) ===
+  const isXRayPeralatan = !isManualPeralatan && !isVerifikasiETD && isXRayTipe(penempatanData, formData.peralatan);
+  const gen = useGantiGenerator({ sumber: 'perbaikan', tipe: formData.peralatan, lokasiRows: formData.lokasiList });
+  const [generatorTidakDiganti, setGeneratorTidakDiganti] = useState(false);
+  React.useEffect(() => {
+    if (!isXRayPeralatan && gen.aktif) gen.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isXRayPeralatan]);
+  const generatorInfo = isXRayPeralatan ? gen.info : null;
+  const perluKonfirmasiGenerator = isXRayPeralatan && !gen.aktif && mentionsGeneratorReplacement(formData.tindakLanjut);
 
   const permasalahanRef = useAutoResizeTextarea(formData.permasalahan);
   const tindakLanjutRef = useAutoResizeTextarea(formData.tindakLanjut);
@@ -428,6 +443,18 @@ export const TabPerbaikan: React.FC = () => {
       return;
     }
 
+    if (isXRayPeralatan && gen.aktif && gen.errors.length > 0) {
+      setShowErrors(true);
+      reportGeneratorErrors(gen.errors);
+      return;
+    }
+    if (perluKonfirmasiGenerator && !generatorTidakDiganti) {
+      setShowErrors(true);
+      reportGeneratorErrors(['Tindak lanjut menyebut penggantian generator. Nyalakan switch Ganti Generator, atau centang "Generator tidak diganti".'], 'generator-konfirmasi');
+      return;
+    }
+    const generatorSnap = isXRayPeralatan ? gen.snapshot() : null;
+
     const customFilesArray: File[] = [];
     const shareGroups: File[][] = [];
 
@@ -484,7 +511,7 @@ export const TabPerbaikan: React.FC = () => {
         const waktuRange = `${formData.waktuMulai || ''}${formData.waktuSelesai ? ' - ' + formData.waktuSelesai : ''}`;
         const { tanggal: logTanggal, shift: logShift } = resolveLogShift(formData.tanggal, waktuRange);
 
-        await saveOperationalLog({
+        const saved: any = await saveOperationalLog({
           tanggal: logTanggal,
           shift: logShift,
           jenis: 'Perbaikan',
@@ -498,12 +525,17 @@ export const TabPerbaikan: React.FC = () => {
           teknisi: formData.teknisi,
           foto_urls: uploadedPhotoUrls
         });
+        // Penggantian generator dicatat apa pun status laporannya. Kirim ulang dalam 10 detik
+        // (duplicated) dilewati agar penggantian yang sama tidak dicatat dua kali.
+        if (generatorSnap && !saved?.duplicated) {
+          await persistGantiGenerator(generatorSnap, { sumber: 'perbaikan', idLaporan: saved?.data?.[0]?.id ?? null, teknisi: formData.teknisi });
+        }
       } catch (dbErr) {
         console.error("Gagal menyimpan ke laporan_operasional:", dbErr);
       }
     })();
 
-    const message = generateWA_Perbaikan(formData, isVerifikasiETD);
+    const message = generateWA_Perbaikan(formData, isVerifikasiETD, generatorInfo);
 
     await shareReportWithMedia(message, shareGroups, () => {
       setIsCopied(true);
@@ -915,6 +947,26 @@ export const TabPerbaikan: React.FC = () => {
           </div>
         </div>
 
+        {isXRayPeralatan && (
+          <GantiGeneratorSection
+            g={gen}
+            showErrors={showErrors}
+            pickerHint="Unit tidak bisa ditentukan otomatis dari Lokasi (lokasi manual, lebih dari satu lokasi, atau titik belum dipilih). Daftar disaring ke tipe peralatan yang dipilih."
+            offWarning={perluKonfirmasiGenerator ? (
+              <div data-field="generator-konfirmasi" className={`mt-2 p-3 rounded-lg border text-amber-900 text-xs font-semibold flex gap-2 ${showErrors && !generatorTidakDiganti ? 'bg-amber-100 border-rose-400 ring-2 ring-rose-200' : 'bg-amber-100 border-amber-300'}`}>
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <div className="space-y-2">
+                  <p>Tindak lanjut menyebut <b>"penggantian generator"</b>, tetapi switch Ganti Generator mati. Nyalakan untuk mencatat S/N &amp; foto, atau centang di bawah bila generator memang tidak diganti.</p>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input type="checkbox" checked={generatorTidakDiganti} onChange={e => setGeneratorTidakDiganti(e.target.checked)} className="w-4 h-4 rounded border-amber-400 text-amber-700 focus:ring-amber-500" />
+                    Generator tidak diganti
+                  </label>
+                </div>
+              </div>
+            ) : null}
+          />
+        )}
+
         {renderPhotoSection()}
 
         <div className="flex flex-col sm:flex-row gap-4 mt-8">
@@ -929,7 +981,7 @@ export const TabPerbaikan: React.FC = () => {
           </h3>
           <div className="bg-[#e5ddd5] p-4 sm:p-6 rounded-xl border border-slate-200 shadow-inner overflow-hidden relative">
             <div className="bg-white p-4 rounded-lg shadow-sm text-sm text-slate-800 font-mono whitespace-pre-wrap break-words inline-block min-w-full lg:min-w-[80%]">
-              {generateWA_Perbaikan(formData, isVerifikasiETD)}
+              {generateWA_Perbaikan(formData, isVerifikasiETD, generatorInfo)}
             </div>
           </div>
         </div>

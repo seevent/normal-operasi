@@ -152,6 +152,7 @@ Menyimpan inventaris unit fisik peralatan per nomor seri (SN) dan status operasi
 | `status` | `VARCHAR(50)` | DEFAULT `'operasi'` | Status (operasi / backup / rusak / storing / scrap). |
 | `catatan` | `TEXT` | NULL | Catatan riwayat atau kondisi khusus unit. |
 | `created_at` | `TIMESTAMPTZ` | DEFAULT `now()` | Waktu pencatatan unit. |
+| `kode_sumber` | `TEXT` | NULL, UNIQUE | Kode sumber Bapeten unit X-Ray (tanda unit sudah didaftarkan ke Bapeten). Tidak wajib; berbeda dari `no_sertifikasi`. **1 kode = 1 unit**: indeks unik `unit_peralatan_kode_sumber_unique` pada `upper(btrim(kode_sumber))`; teks kosong ditolak constraint (`null` bila tidak diisi). Diisi hanya di tab Data › Unit Peralatan (field tampil bila jenis = X-Ray). Tidak masuk pesan WA. Migrasi `supabase/migrations/20261210120000_generator_unit.sql`. |
 
 ---
 
@@ -256,7 +257,7 @@ Menyimpan catatan kegiatan operasional harian teknisi (Perbaikan, Storing, Kegia
 > CHECK (foto_urls IS NULL OR foto_urls::text NOT LIKE '%data:image%');
 > ```
 
-> **Pembersihan foto**: laporan yang dihapus masuk Sampah 7 hari lalu dihapus permanen beserta fotonya (`supabase/migrations/20261029120000_storage_manager.sql`). Foto yang dilepas saat laporan diedit dicatat trigger `laporan_operasional_queue_removed_media` sebagai job `foto_lama` dan dihapus lewat jalur Sampah yang sama (`supabase/migrations/20261115130000_report_edit_photo_cleanup.sql`). Foto yang masih dirujuk tabel mana pun yang menyimpan URL media tidak dihapus: `laporan_operasional`, `laporan_operasional_sampah`, `preventive_photo_log`, `stock_mutations.evidence_urls`, dan `unit_peralatan.foto_url` (daftarnya di fungsi `referenced_media_urls()`, `supabase/migrations/20261115140000_media_references_all_tables.sql`). Tabel baru yang menyimpan URL media harus ditambahkan ke fungsi itu dan ke `preview_report_range()`.
+> **Pembersihan foto**: laporan yang dihapus masuk Sampah 7 hari lalu dihapus permanen beserta fotonya (`supabase/migrations/20261029120000_storage_manager.sql`). Foto yang dilepas saat laporan diedit dicatat trigger `laporan_operasional_queue_removed_media` sebagai job `foto_lama` dan dihapus lewat jalur Sampah yang sama (`supabase/migrations/20261115130000_report_edit_photo_cleanup.sql`). Foto yang masih dirujuk tabel mana pun yang menyimpan URL media tidak dihapus: `laporan_operasional`, `laporan_operasional_sampah`, `preventive_photo_log`, `stock_mutations.evidence_urls`, `unit_peralatan.foto_url`, dan `generator_unit.foto_url` (daftarnya di fungsi `referenced_media_urls()`, `supabase/migrations/20261115140000_media_references_all_tables.sql`). Tabel baru yang menyimpan URL media harus ditambahkan ke fungsi itu dan ke `preview_report_range()`.
 
 ---
 
@@ -313,6 +314,26 @@ Salinan daftar peralatan PRIMA Terminal 2 (172 aset). Disinkronkan dari PRIMA ol
 | `qr_target` | `TEXT` **UNIQUE** | Isi QR code peralatan (tautan OPTIMA `.../equipment/activity/{uuid}`), hasil decode gambar `PRIMA/QR CODE/{TIPE}/{NO}_{Nama}` di Cloudinary. Unik: satu QR hanya untuk satu peralatan. Diisi saat QR diunggah atau lewat tombol **Periksa QR**. |
 
 RLS: `SELECT` untuk `anon` & `authenticated`. Pengguna login boleh `INSERT` dan `UPDATE` (semua kolom kecuali `equipment_number` dan `synced_at`); tidak ada `DELETE` karena `preventive_photo_log` merujuk nomor equipment, aset cukup dinonaktifkan. Gambar QR diunggah lewat tiket bertanda tangan `getPreventiveQrUploadTicket` (wajib login; berkas QR lama peralatan yang sama ditimpa). Migrasi: `supabase/migrations/20261113120000_prima_assets_manage_and_qr_target.sql`.
+
+### 3.17. Tabel `generator_unit` (generator X-Ray per unit)
+Satu baris per **pemasangan** generator pada posisi `Vertikal` / `Horizontal` sebuah unit X-Ray (jenis `X-Ray`; Mirroring X-Ray tidak termasuk). Baris aktif = `dilepas_pada IS NULL`; baris yang sudah dilepas menjadi riwayat. Migrasi: `supabase/migrations/20261210120000_generator_unit.sql`.
+
+| Kolom | Keterangan |
+|---|---|
+| `id_unit` | FK `unit_peralatan(id)` ON DELETE CASCADE. |
+| `posisi` | `Vertikal` / `Horizontal`. |
+| `serial_number`, `sn_tabung` | S/N generator (wajib) dan S/N tabung (opsional). S/N tabung tidak masuk pesan WA. |
+| `foto_url` | Foto generator (wajib, `https://`; Cloudinary folder `SSES_T2_Dokumentasi/Generator`). Ikut di `referenced_media_urls()` dan `preview_report_range()`. |
+| `dipasang_pada`, `dipasang_kembali`, `sumber`, `id_laporan`, `teknisi` | Waktu pasang; `true` bila S/N pernah terpasang di posisi yang sama unit ini; `perbaikan` / `kegiatan` / `data_awal`; FK `laporan_operasional` (SET NULL). |
+| `dilepas_pada`, `kondisi_dilepas`, `catatan_dilepas`, `dipindah_ke_unit`, `dilepas_oleh_laporan` | Diisi saat dilepas. `kondisi_dilepas` ∈ `Rusak` / `Normal` / `Dipindah` (S/N dipasang di unit lain). Catatan opsional dari form menempel di generator **lama**. |
+
+* Indeks unik parsial: satu generator aktif per (`id_unit`, `posisi`) dan satu baris aktif per S/N (`upper(btrim(serial_number))`).
+* RLS: `SELECT` untuk `anon` & `authenticated`; tidak ada hak tulis tabel. **Tulis hanya lewat fungsi** `SECURITY DEFINER`:
+  * `ganti_generator(p_unit, p_items jsonb, p_id_laporan, p_teknisi, p_sumber)` — dipanggil tab Perbaikan/Kegiatan setelah laporan tersimpan (anon boleh `EXECUTE`). 1–2 item `{posisi, sn, sn_tabung, foto_url, kondisi_lama, catatan}` dalam satu transaksi: S/N yang aktif di unit lain dilepas sebagai `Dipindah`, generator lama di posisi tujuan dilepas dengan kondisi & catatannya, lalu baris baru disisipkan. Kirim ulang dengan laporan & S/N yang sama tidak mencatat dua kali.
+  * `isi_generator_awal(p_unit, p_posisi, p_sn, p_foto_url, p_sn_tabung)` — hanya `authenticated` (admin), untuk generator yang sudah terpasang sebelum fitur ada; hanya untuk posisi yang belum tercatat.
+* Dibaca oleh tab Generator, form Ganti Generator (Perbaikan/Kegiatan), dan tab Data (S/N generator, hanya baca) lewat `src/store/useGeneratorStore.ts`.
+
+---
 
 ### 3.16. Tabel `preventive_photo_log` dan fungsi periode
 Satu baris per (`period`, `equipment_number`, `period_key`): `period` ∈ DAILY/WEEKLY/MONTHLY, `period_key` = tanggal awal periode, `public_id`, `secure_url`, `cloudinary_version`, `uploaded_at`. PK `(period, equipment_number, period_key)`. Status "tersimpan" di UI = ada baris untuk kunci periode berjalan; reset 07.00 terjadi karena kunci berganti (tanpa cron).

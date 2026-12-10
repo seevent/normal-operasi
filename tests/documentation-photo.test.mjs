@@ -16,7 +16,7 @@ const readProjectFile = (relativePath) =>
 const at = (y, mo, d, h, mi, s) => new Date(y, mo - 1, d, h, mi, s);
 
 test('folder tiap jenis berada di bawah SSES_T2_Dokumentasi', () => {
-  assert.deepEqual([...DOCUMENTATION_CATEGORIES], ['Kalibrasi', 'Storing', 'Perbaikan', 'Kegiatan']);
+  assert.deepEqual([...DOCUMENTATION_CATEGORIES], ['Kalibrasi', 'Storing', 'Perbaikan', 'Kegiatan', 'Generator']);
   for (const c of DOCUMENTATION_CATEGORIES) {
     assert.equal(buildDocumentationFolder(c), `SSES_T2_Dokumentasi/${c}`);
   }

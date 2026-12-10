@@ -1,6 +1,26 @@
 # Desain: Tab Generator (S/N & foto generator per unit X-Ray)
 
-Status: **usulan, belum diimplementasikan.** Tidak ada kode aplikasi atau skema database yang diubah.
+Status: **diimplementasikan 10 Des 2026** (lihat "Implementasi" di bawah). Bagian desain v1–v5 di bawahnya dipertahankan sebagai catatan keputusan.
+
+## Implementasi (10 Des 2026)
+
+| Bagian | File |
+|---|---|
+| Migrasi (diterapkan ke Supabase produksi sebagai `generator_unit`) | `supabase/migrations/20261210120000_generator_unit.sql` |
+| Pesan WA (blok generator; tanpa S/N tabung & kode sumber) | `src/lib/utils/generatorMessage.ts`, `perbaikanMessage.ts`, `kegiatanMessage.ts` |
+| Pencocokan unit, status S/N (dipindah / dipasang kembali), pencarian | `src/lib/utils/generatorUnit.ts` |
+| Form Ganti Generator (Perbaikan & Kegiatan) | `src/lib/hooks/useGantiGenerator.ts`, `src/components/shared/GantiGeneratorSection.tsx` |
+| Tab Generator, riwayat, isi data awal, export | `src/components/features/TabGenerator.tsx`, `src/components/features/generator/*`, `src/lib/utils/generatorExport.ts`, `src/lib/services/generatorExportService.ts` |
+| Data › Penempatan Mesin & Unit Peralatan | `AssetManager.tsx`, `UnitPeralatanManager.tsx`, `src/lib/utils/kodeSumber.ts`, `assetSearch.ts` |
+| Data bersama | `src/store/useGeneratorStore.ts` |
+| Tes | `tests/wa-generator.test.mjs`, `generator-unit.test.mjs`, `generator-export.test.mjs`, `kode-sumber.test.mjs` |
+
+Perbedaan dari mockup (keputusan saat implementasi):
+- Peringatan "Tindak Lanjut menyebut penggantian generator" (switch mati) memakai **centang "Generator tidak diganti"**, bukan dialog konfirmasi, agar izin berbagi WhatsApp browser (user gesture) tidak kedaluwarsa.
+- Bila unit tidak bisa ditentukan otomatis di Perbaikan (lokasi manual, lebih dari satu lokasi, titik belum dipilih), teknisi memilih unit dari daftar yang disaring ke tipe peralatan.
+- Riwayat tidak punya tautan ke halaman laporan (aplikasi tidak punya halaman detail laporan); ringkasan laporan (tanggal, shift, status, tindak lanjut) dibuka di dalam riwayat.
+- Pencarian: kata 1–2 huruf hanya cocok di awal kata ("pscp e 2" tidak cocok "PSCP D 2 … Heimann").
+
 Screenshot mockup: `assets/2026-12-10-tab-generator/` (sumber HTML: `mockup-src/gen.mjs`).
 Screenshot di folder itu sudah versi **v5** (20 layar). Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator, S/N tabung, dan kode sumber adalah contoh** (belum ada datanya di database).
 

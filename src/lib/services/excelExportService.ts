@@ -58,7 +58,7 @@ const blobToJpeg = async (blob: Blob): Promise<LoadedPhoto> => {
   }
 };
 
-const loadPhoto = async (url: string): Promise<LoadedPhoto | null> => {
+export const loadPhoto = async (url: string): Promise<LoadedPhoto | null> => {
   for (const candidate of candidateUrls(url)) {
     try {
       return await blobToJpeg(await fetchBlob(candidate));

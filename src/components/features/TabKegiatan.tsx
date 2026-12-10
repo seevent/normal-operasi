@@ -13,6 +13,9 @@ import { useTipePeralatanOptions } from '../../lib/hooks/useTipePeralatanOptions
 import { normalizeLokasi } from '../../lib/utils/lokasiFormat';
 import { validateKegiatan } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { GantiGeneratorSection } from '../shared/GantiGeneratorSection';
+import { useGantiGenerator, persistGantiGenerator } from '../../lib/hooks/useGantiGenerator';
+import { reportGeneratorErrors } from '../../lib/utils/generatorFormReport';
 
 export const TabKegiatan: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -35,6 +38,9 @@ export const TabKegiatan: React.FC = () => {
       kegiatan: ''
     };
   });
+
+  // Switch Ganti Generator selalu tampil di Kegiatan; unit X-Ray dipilih manual (disaring ke tipe bila X-Ray).
+  const gen = useGantiGenerator({ sumber: 'kegiatan', tipe: isManualPeralatan ? '' : kegiatanData.peralatan });
 
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [autoCollageFile, setAutoCollageFile] = useState<File | null>(null);
@@ -185,6 +191,14 @@ export const TabKegiatan: React.FC = () => {
     if (reportTimeRangeError(kegiatanData.waktuMulai, kegiatanData.waktuSelesai, 'pukul')) {
       return;
     }
+
+    if (gen.aktif && gen.errors.length > 0) {
+      setShowErrors(true);
+      reportGeneratorErrors(gen.errors);
+      return;
+    }
+    const generatorSnap = gen.snapshot();
+    const generatorInfo = gen.info;
     
     let generatedCollageFile: File | null = null;
     const finalFilesToShare: File[] = [];
@@ -234,7 +248,7 @@ export const TabKegiatan: React.FC = () => {
         const waktuRange = `${kegiatanData.waktuMulai || ''}${kegiatanData.waktuSelesai ? ' - ' + kegiatanData.waktuSelesai : ''}`;
         const { tanggal: logTanggal, shift: logShift } = resolveLogShift(kegiatanData.tanggal, waktuRange);
 
-        await saveOperationalLog({
+        const saved: any = await saveOperationalLog({
           tanggal: logTanggal,
           shift: logShift,
           jenis: 'Kegiatan',
@@ -247,12 +261,15 @@ export const TabKegiatan: React.FC = () => {
           status: 'Normal',
           foto_urls: uploadedPhotoUrls
         });
+        if (generatorSnap && !saved?.duplicated) {
+          await persistGantiGenerator(generatorSnap, { sumber: 'kegiatan', idLaporan: saved?.data?.[0]?.id ?? null });
+        }
       } catch (dbErr) {
         console.error("Gagal menyimpan data kegiatan ke database:", dbErr);
       }
     })();
 
-    const message = generateWA_Kegiatan(kegiatanData);
+    const message = generateWA_Kegiatan(kegiatanData, generatorInfo);
 
     await shareReportWithMedia(message, [finalFilesToShare], () => {
       setIsCopied(true);
@@ -396,6 +413,12 @@ export const TabKegiatan: React.FC = () => {
         </div>
       </div>
 
+      <GantiGeneratorSection
+        g={gen}
+        showErrors={showErrors}
+        pickerHint="Pilih dari semua unit X-Ray di data Penempatan (Mirroring X-Ray tidak termasuk). Bila Peralatan diisi tipe X-Ray, daftar disaring ke tipe itu."
+      />
+
       <PhotoUploader 
         photos={photos}
         onUpload={handlePhotoUpload}
@@ -426,7 +449,7 @@ export const TabKegiatan: React.FC = () => {
         </h3>
         <div className="bg-[#e5ddd5] p-4 sm:p-6 rounded-xl border border-slate-200 shadow-inner overflow-hidden relative">
           <div className="bg-white p-4 rounded-lg shadow-sm text-sm text-slate-800 font-mono whitespace-pre-wrap break-words inline-block min-w-full lg:min-w-[80%]">
-            {generateWA_Kegiatan(kegiatanData)}
+            {generateWA_Kegiatan(kegiatanData, gen.info)}
           </div>
         </div>
       </div>

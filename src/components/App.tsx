@@ -2,7 +2,7 @@ import React, { useState, useEffect, cloneElement } from 'react';
 import { 
   Wrench, Users, Megaphone, CheckSquare, Settings, AlertTriangle, 
   RefreshCw, Check, Database, FileText, Briefcase, FileWarning,
-  ChevronLeft, ChevronRight, Package, ExternalLink, FileCheck, ClipboardCheck
+  ChevronLeft, ChevronRight, Package, ExternalLink, FileCheck, ClipboardCheck, Radiation
 } from 'lucide-react';
 import { MonitorSearchIcon } from './shared/MonitorSearchIcon';
 
@@ -19,6 +19,7 @@ import { TabKegiatan } from './features/TabKegiatan';
 import { TabShiftReport } from './features/TabShiftReport';
 import { TabBASerahTerima } from './features/TabBASerahTerima';
 import { TabPreventive } from './features/TabPreventive';
+import { TabGenerator } from './features/TabGenerator';
 import { AntigravityPet } from './features/AntigravityPet';
 import { PendingShareBar } from './shared/PendingShareBar';
 import { useAppStore } from '../store/useAppStore';
@@ -117,6 +118,13 @@ const ALL_TABS: TabItem[] = [
     icon: <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-white stroke-[2.2]" />,
     gradient: 'from-amber-400 via-yellow-500 to-amber-600',
     shadowColor: '#b45309'
+  },
+  { 
+    id: 'generator', 
+    label: 'Generator', 
+    icon: <Radiation className="w-4 h-4 sm:w-5 sm:h-5 text-white stroke-[2.2]" />,
+    gradient: 'from-amber-600 via-amber-800 to-amber-950',
+    shadowColor: '#78350f'
   },
   { 
     id: 'data', 
@@ -456,6 +464,7 @@ export default function App() {
         {activeTab === 'kegiatan' && <TabKegiatan key={`kegiatan-${tabResetKeys['kegiatan'] || 0}`} />}
         {activeTab === 'ba_serah_terima' && <TabBASerahTerima key={`ba_serah_terima-${tabResetKeys['ba_serah_terima'] || 0}`} />}
         {activeTab === 'preventive' && <TabPreventive key={`preventive-${tabResetKeys['preventive'] || 0}`} />}
+        {activeTab === 'generator' && <TabGenerator key={`generator-${tabResetKeys['generator'] || 0}`} />}
 
       </div>
 

@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
-import { MapPin, Cpu, Hash, Trash2, Plus, Loader2, AlertCircle, LayoutGrid, Database, Layers, Edit2, Save, X, Search } from 'lucide-react';
+import { MapPin, Cpu, Hash, Trash2, Plus, Loader2, AlertCircle, LayoutGrid, Database, Layers, Edit2, Save, X, Search, Radiation, ShieldCheck } from 'lucide-react';
 import { AssetMasterLokasi } from './AssetMasterLokasi';
 import { AssetMasterPeralatan } from './AssetMasterPeralatan';
 import { UnitPeralatanManager } from './UnitPeralatanManager';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { matchesAssetSearch } from '../../lib/utils/assetSearch';
+import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
+import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
 
 const MILIK_OPTIONS = ['API', 'Bea Cukai', 'Sewa', 'Lainnya'];
 const STATUS_OPTIONS = [
@@ -70,8 +73,17 @@ export const AssetManager: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'penempatan') {
       loadBaseData();
+      useGeneratorStore.getState().fetchGenerators(true);
     }
   }, [activeTab]);
+
+  // S/N generator X-Ray yang sedang terpasang (hanya baca; diubah lewat Perbaikan / Kegiatan / tab Generator).
+  const generatorRows = useGeneratorStore(s => s.rows);
+  const generatorSnOf = (asset: any): Array<{ posisi: string; sn: string }> => {
+    const unitId = asset?.unit_peralatan?.id || asset?.id_unit;
+    if (!unitId || !isXRayJenis(asset?.tipe_peralatan?.jenis_peralatan?.nama)) return [];
+    return GENERATOR_POSISI.map(posisi => ({ posisi, sn: activeGeneratorAt(generatorRows, unitId, posisi)?.serial_number || '' }));
+  };
 
   const loadBaseData = async () => {
     setLoadingBase(true);
@@ -87,7 +99,7 @@ export const AssetManager: React.FC = () => {
           id_lokasi,
           id_unit,
           tipe_peralatan ( id, id_jenis, nama, jenis_peralatan ( nama ) ),
-          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, catatan ),
+          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, catatan, kode_sumber ),
           titik_lokasi ( id, nomor ),
           lokasi ( id, nama )
         `)
@@ -343,7 +355,7 @@ export const AssetManager: React.FC = () => {
   const displayAssets = allAssets.filter(a => {
     if (filterJenis && a.tipe_peralatan?.id_jenis !== filterJenis) return false;
     if (filterLokasi && a.id_lokasi !== filterLokasi) return false;
-    return matchesAssetSearch(a, searchQuery);
+    return matchesAssetSearch(a, searchQuery, generatorSnOf(a).map(g => g.sn));
   });
 
   // --- Form Select Options ---
@@ -520,7 +532,7 @@ export const AssetManager: React.FC = () => {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari lokasi, jenis, tipe, S/N, atau titik..."
+                        placeholder="Cari lokasi, jenis, tipe, S/N, S/N generator, kode sumber, atau titik..."
                         className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
                       />
                     </div>
@@ -593,6 +605,26 @@ export const AssetManager: React.FC = () => {
                             <div className="flex items-center gap-1 text-xs sm:text-sm text-slate-500 mt-1">
                               <Hash className="w-3.5 h-3.5 shrink-0" /> Titik: <strong className="text-slate-700">{asset.titik_lokasi?.nomor || '-'}</strong>
                             </div>
+
+                            {isXRayJenis(asset.tipe_peralatan?.jenis_peralatan?.nama) && (
+                              <>
+                                <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-600 flex-wrap">
+                                  <Radiation className="w-3.5 h-3.5 shrink-0 text-amber-800" />
+                                  <span className="font-semibold">Generator:</span>
+                                  {generatorSnOf(asset).map((g, i) => (
+                                    <span key={g.posisi} className="whitespace-nowrap">
+                                      {i > 0 && <span className="text-slate-300 mr-1.5">•</span>}
+                                      {g.posisi} {g.sn ? <strong className="font-mono text-slate-800">{g.sn}</strong> : <span className="italic text-slate-400">belum tercatat</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-600">
+                                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                                  <span className="font-semibold">Kode Sumber:</span>
+                                  {asset.unit_peralatan?.kode_sumber ? <strong className="font-mono text-slate-800">{asset.unit_peralatan.kode_sumber}</strong> : <span className="italic text-slate-400">belum diisi</span>}
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                         
