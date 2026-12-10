@@ -2,8 +2,71 @@
 
 Status: **usulan, belum diimplementasikan.** Tidak ada kode aplikasi atau skema database yang diubah.
 Screenshot mockup: `assets/2026-12-10-tab-generator/` (sumber HTML: `mockup-src/gen.mjs`).
-Screenshot di folder itu sudah versi v2. Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
+Screenshot di folder itu sudah versi v3. Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
 
+
+## Revisi v3 (keputusan pengguna, 10 Des 2026) — berlaku di atas v2 dan v1
+
+Keputusan pengguna:
+1. Lokasi ditulis **"PSCP E 2"** (standar aplikasi, tanpa "No."). Poin 3 v2 dibatalkan.
+2. **Mirroring X-Ray tidak termasuk**: switch hanya untuk jenis peralatan `X-Ray`.
+3. **Penggantian dicatat apa pun status laporannya, termasuk On Progress.**
+4. **Generator lama yang dipasang kembali juga dicatat.**
+5. **Pesan WA menampilkan informasi generator.**
+6. **Izin tulis `unit_peralatan` belum diperbaiki** (tetap seperti sekarang).
+7. Tab Perbaikan dengan peralatan **bukan X-Ray: tidak ada switch dan tidak ada catatan apa pun.**
+8. **Switch "Ganti Generator" dan form-nya juga ada di tab Kegiatan** saat peralatan X-Ray dipilih.
+9. Di tab Kegiatan, **kondisi generator lama default "Normal"**.
+
+### Fakta tambahan yang dicek
+
+| Fakta | Sumber |
+|---|---|
+| Tab Kegiatan: Peralatan bersifat opsional (select tipe peralatan / ketik manual), **Lokasi berupa teks bebas** (bukan pilihan lokasi + titik). Unit X-Ray tidak bisa ditentukan otomatis dari lokasi, jadi form generator di Kegiatan memakai **pilihan Unit X-Ray** (unit tipe terpilih dari data Penempatan, ditulis "PSCP E 2 · S/N 6191223"). | `TabKegiatan.tsx` baris 326–380 |
+| Kegiatan tersimpan dengan `jenis: 'Kegiatan'` lewat `saveOperationalLog`, jadi `id_laporan` tetap tersedia untuk dirujuk. | `TabKegiatan.tsx` baris 237–243 |
+| Pesan WA Perbaikan dibuat `generateWA_Perbaikan` (`perbaikanMessage.ts`) dan dikunci tes format `tests/wa-perbaikan.test.mjs`; pesan Kegiatan dibuat `generateWA_Kegiatan` (`kegiatanMessage.ts`). | berkas tersebut |
+| `agent.md` 2.4: format WA di-parse sistem rekap eksternal. **Saya tidak bisa memeriksa** apakah sistem rekap itu menerima blok baru; blok generator hanya ditambahkan bila switch menyala, sehingga pesan tanpa penggantian generator tetap sama persis. | `agent.md` |
+| Tab Perbaikan dan Kegiatan tidak punya kotak preview pesan WA (preview hanya di Kalibrasi dan Report). Layar 9 dan 11 adalah gambaran pesan di grup WhatsApp, bukan layar aplikasi. | grep `Preview` di `src/components` |
+
+### Pesan WA
+
+Blok baru, **hanya bila switch Ganti Generator menyala**, disisipkan:
+- Perbaikan: setelah Tindak lanjut, sebelum Status.
+- Kegiatan: setelah baris Kegiatan.
+
+```
+☢️ Penggantian Generator (S/N unit 6191223) :
+• Vertikal : V-2108-0193 ➜ V-2306-0058 (lama: Rusak)
+• Horizontal : H-2305-0711 ➜ H-1904-0031 (dipasang kembali; lama: Rusak)
+```
+S/N lama = generator aktif tercatat di posisi itu; bila belum ada data, ditulis "-". Bila unit X-Ray tidak punya S/N, bagian "(S/N unit …)" dihilangkan.
+
+### Dipasang kembali
+
+Bila S/N baru sama dengan generator yang **pernah** terpasang di posisi yang sama pada unit itu, form menampilkan keterangan "Generator lama dipasang kembali" (layar 8), riwayat mencatatnya dengan label **DIPASANG KEMBALI**, dan pesan WA menulis "(dipasang kembali; …)". Foto tetap wajib (*keputusan saya*: foto menunjukkan kondisi saat dipasang kembali).
+
+### Perilaku per tab (v3)
+
+| Tab | Peralatan | Switch | Form | Kondisi lama default |
+|---|---|---|---|---|
+| Perbaikan | jenis X-Ray | tampil | saat switch menyala; unit otomatis dari peralatan + lokasi | Rusak |
+| Perbaikan | bukan X-Ray / Mirroring X-Ray / manual | tidak tampil | tidak tampil | — |
+| Kegiatan | jenis X-Ray | tampil | saat switch menyala; **pilih Unit X-Ray** | **Normal** |
+| Kegiatan | kosong / bukan X-Ray / manual | tidak tampil | tidak tampil | — |
+
+Status laporan (Pekerjaan Selesai, On Progress, dst.) tidak memengaruhi pencatatan.
+
+### Daftar screenshot v3
+1 tab Generator · 2 riwayat · 3 Perbaikan X-Ray switch mati · 4 Perbaikan ganti 2 generator · 5 wajib diisi · 6 Perbaikan bukan X-Ray (tanpa switch, tanpa catatan) · 7 peringatan teks · 8 pasang kembali generator lama · 9 pesan WA Perbaikan · 10 Kegiatan ganti generator (kondisi lama Normal) · 11 pesan WA Kegiatan · 12 Data › Penempatan Mesin · 13 Data › Unit Peralatan · 14 isi data awal (admin).
+
+Nama berkas layar di bagian v2/v1 sudah tidak berlaku; pakai daftar v3.
+
+### Yang belum diputuskan
+- S/N generator yang sedang tercatat terpasang di **unit lain** dipasang di unit ini (mis. dipindah antar-unit): ditolak, atau otomatis dilepas dari unit lama? Belum ada data yang menunjukkan kasus ini pernah terjadi; perlu keputusan pengguna.
+
+---
+
+# Revisi v2
 
 ## Revisi v2 (arahan pengguna, 10 Des 2026) — menggantikan bagian yang bertentangan di bawah
 
