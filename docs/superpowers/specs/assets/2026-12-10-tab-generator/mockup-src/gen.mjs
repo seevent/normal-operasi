@@ -330,7 +330,7 @@ const pb = (body) => chrome(...PB, body, { showTabs: false });
 const waP4 = waPerbaikanHead(tindakOk.replace(/&/g, '&amp;')) + `
 ${hl(`☢️ Penggantian Generator X-Ray PSCP E 2 (S/N unit 6191223) :
 • Vertikal : V-2108-0193 ➜ V-2306-0058 (lama: Rusak)
-• Horizontal : H-1904-0031 ➜ H-2305-0711, tabung TB-23-0412 (lama: Rusak)
+• Horizontal : H-1904-0031 ➜ H-2305-0711 (lama: Rusak)
   Catatan : konektor HV retak, tidak bisa dipakai ulang`)}
 ` + waPerbaikanTail();
 
