@@ -2,15 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, User, FileCheck, Share2, CheckCircle, FileText, Plus, Trash2, ArrowLeftRight, Download } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
-import { PhotoUploader, Photo } from '../shared/PhotoUploader';
+import { PhotoUploader } from '../shared/PhotoUploader';
+import { usePhotoGroups } from '../../lib/hooks/usePhotoGroups';
 import { generateWA_BASerahTerima } from '../../lib/utils/waGenerator';
 import { shareToWhatsApp } from '../../lib/services/shareService';
 import { generatePdfBlob, type PdfOptions } from '../../lib/services/pdfService';
-import { compressImageFile } from '../../lib/utils/canvasUtils';
 import { LiveCollagePreview } from '../shared/LiveCollagePreview';
 import { SignaturePad } from '../shared/SignaturePad';
 import { toTitleCase } from '../../lib/data/masterData';
-import { fetchOnDutyPersonnel, calculateOperationalShift } from '../../lib/services/operationalReportService';
+import { fetchOnDutyPersonnelAt } from '../../lib/services/operationalReportService';
 import { BADocumentPrint } from './ba-serah-terima/BADocumentPrint';
 import { validateBASerahTerima } from '../../lib/utils/formValidation';
 import { reportMissingFields } from '../../lib/utils/missingFields';
@@ -70,16 +70,19 @@ export const TabBASerahTerima: React.FC = () => {
   const [dinasPersonelList, setDinasPersonelList] = useState<any[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const [activeShiftLabel, setActiveShiftLabel] = useState<string>('');
+  const [shiftOverlap, setShiftOverlap] = useState<boolean>(false);
 
   useEffect(() => {
+    let cancelled = false;
     const loadDinasPersonel = async () => {
       try {
         const targetDateInput = baData.tanggal || dateStr;
         const targetTimeInput = baData.waktu || timeStr;
-        const { targetDate, targetShiftCode, shiftLabel } = calculateOperationalShift(targetDateInput, targetTimeInput);
+        // Daftar mengikuti jendela tampil shift: PS 08-22, M 20-10 hari berikutnya; irisan menampilkan keduanya.
+        const { list, shiftLabel, overlap } = await fetchOnDutyPersonnelAt(targetDateInput, targetTimeInput);
+        if (cancelled) return;
         setActiveShiftLabel(shiftLabel);
-
-        const list = await fetchOnDutyPersonnel(targetDate, targetShiftCode);
+        setShiftOverlap(overlap);
         if (list.length > 0) {
           setDinasPersonelList(list);
           return;
@@ -87,6 +90,7 @@ export const TabBASerahTerima: React.FC = () => {
       } catch (err) {
         console.error('Error fetching dinas personel:', err);
       }
+      if (cancelled) return;
       // Fallback if no attendance list found for today
       const fallbackList = [
         ...dataApiT2.map(p => ({ ...p, unit: 'API T2' })),
@@ -96,6 +100,7 @@ export const TabBASerahTerima: React.FC = () => {
     };
 
     loadDinasPersonel();
+    return () => { cancelled = true; };
   }, [baData.tanggal, baData.waktu, dateStr, timeStr, dataApiT2, dataOmIasT2]);
 
   const [items, setItems] = useState<BarangItem[]>([
@@ -105,25 +110,18 @@ export const TabBASerahTerima: React.FC = () => {
   const [signaturePenyerah, setSignaturePenyerah] = useState<string | null>(null);
   const [signaturePenerima, setSignaturePenerima] = useState<string | null>(null);
 
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [autoCollageUrl, setAutoCollageUrl] = useState<string | null>(null);
+  const {
+    photoGroups,
+    setPhotoGroups,
+    handlePhotoUpload,
+    removePhoto,
+    updatePhotoZoom,
+    handlePhotoDrop,
+    addPhotoGroup,
+    removePhotoGroup,
+  } = usePhotoGroups();
   const [isSharingPdf, setIsSharingPdf] = useState<boolean>(false);
   const printableBaRef = React.useRef<HTMLDivElement>(null);
-  const photosRef = React.useRef(photos);
-  photosRef.current = photos;
-
-  React.useEffect(() => {
-    return () => {
-      photosRef.current.forEach(p => {
-        if (p.preview && p.preview.startsWith('blob:')) {
-          URL.revokeObjectURL(p.preview);
-        }
-      });
-      if (autoCollageUrl && autoCollageUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(autoCollageUrl);
-      }
-    };
-  }, [autoCollageUrl]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -235,65 +233,6 @@ export const TabBASerahTerima: React.FC = () => {
       newSnList[index] = value;
       return { ...it, snList: newSnList };
     }));
-  };
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const files = Array.from(e.target.files);
-      const compressedResults = await Promise.all(files.map(f => compressImageFile(f)));
-      const newPhotos = compressedResults.map(res => ({
-        id: Date.now() + Math.random(),
-        file: res.file,
-        preview: res.preview,
-        zoom: 1
-      }));
-      setPhotos(prev => [...prev, ...newPhotos]);
-    }
-  };
-
-  const removePhoto = (index: number) => {
-    setPhotos(prev => {
-      const newPhotos = [...prev];
-      URL.revokeObjectURL(newPhotos[index].preview);
-      newPhotos.splice(index, 1);
-      return newPhotos;
-    });
-  };
-
-  const updatePhotoZoom = (index: number, delta: number) => {
-    setPhotos(prev => {
-      const newPhotos = [...prev];
-      const currentZoom = newPhotos[index].zoom || 1;
-      newPhotos[index] = {
-        ...newPhotos[index],
-        zoom: Math.max(0.5, Math.min(3, currentZoom + delta))
-      };
-      return newPhotos;
-    });
-  };
-
-  const handlePhotoDrop = (e: React.DragEvent | any, targetIndex: number) => {
-    e.preventDefault();
-    const sourceIndexStr = e.dataTransfer?.getData('text/plain');
-    if (!sourceIndexStr) return;
-    
-    const sourceIndex = parseInt(sourceIndexStr, 10);
-    if (sourceIndex === targetIndex || isNaN(sourceIndex)) return;
-    
-    setPhotos(prev => {
-      const newPhotos = [...prev];
-      const [movedPhoto] = newPhotos.splice(sourceIndex, 1);
-      newPhotos.splice(targetIndex, 0, movedPhoto);
-      return newPhotos;
-    });
-  };
-
-  const handlePhotoEdit = (index: number, updatedPhoto: any) => {
-    setPhotos(prev => {
-      const newPhotos = [...prev];
-      newPhotos[index] = updatedPhoto;
-      return newPhotos;
-    });
   };
 
   const handleExportPDF = () => {
@@ -472,7 +411,7 @@ export const TabBASerahTerima: React.FC = () => {
                   <option value="">-- Pilih Personel Berdinas --</option>
                   {dinasPersonelList.map((p, idx) => (
                     <option key={`dinas-snd-${idx}`} value={personelFullName(p)}>
-                      {personelFullName(p)} {p.jabatan ? `(${p.jabatan})` : ''}
+                      {personelFullName(p)} {p.jabatan ? `(${p.jabatan})` : ''}{shiftOverlap && p.shift ? ` - ${p.shift}` : ''}
                     </option>
                   ))}
                 </select>
@@ -555,7 +494,7 @@ export const TabBASerahTerima: React.FC = () => {
                   <option value="">-- Pilih Personel Berdinas --</option>
                   {dinasPersonelList.map((p, idx) => (
                     <option key={`dinas-rcv-${idx}`} value={personelFullName(p)}>
-                      {personelFullName(p)} {p.jabatan ? `(${p.jabatan})` : ''}
+                      {personelFullName(p)} {p.jabatan ? `(${p.jabatan})` : ''}{shiftOverlap && p.shift ? ` - ${p.shift}` : ''}
                     </option>
                   ))}
                 </select>
@@ -721,22 +660,68 @@ export const TabBASerahTerima: React.FC = () => {
           </div>
         </div>
 
-        <PhotoUploader
-          photos={photos}
-          onUpload={handlePhotoUpload}
-          onRemove={removePhoto}
-          onZoom={updatePhotoZoom}
-          onDrop={handlePhotoDrop}
-          onEdit={handlePhotoEdit}
-          listType="general"
-        />
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <FileCheck className="w-4 h-4 text-blue-600" /> Dokumentasi Foto Barang
+            </h3>
+            <span className="text-xs text-slate-500 font-medium">Satu kolase per grup, semua grup masuk lembar lampiran</span>
+          </div>
 
-        <LiveCollagePreview
-          photos={photos}
-          onCollageChange={(_file, url) => {
-            setAutoCollageUrl(url);
-          }}
-        />
+          {photoGroups.map((group, groupIndex) => (
+            <div key={group.id} className="p-4 sm:p-5 bg-blue-50/30 border border-blue-100 rounded-xl space-y-4 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="font-bold text-blue-900 text-sm">Grup Kolase {groupIndex + 1}</h4>
+                {photoGroups.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removePhotoGroup(group.id)}
+                    className="text-red-500 hover:bg-red-50 min-h-[44px] px-3 rounded-lg transition-colors flex items-center gap-1 text-sm font-bold"
+                  >
+                    <Trash2 className="w-4 h-4" /> Hapus Grup
+                  </button>
+                )}
+              </div>
+
+              <PhotoUploader
+                photos={group.photos}
+                onUpload={(e) => handlePhotoUpload(group.id, e)}
+                onRemove={(pIndex) => removePhoto(group.id, pIndex)}
+                onZoom={(pIndex, delta) => updatePhotoZoom(group.id, pIndex, delta)}
+                onDrop={(e, targetIndex) => handlePhotoDrop(e, group.id, targetIndex)}
+                onEdit={(pIndex, updatedPhoto) => {
+                  setPhotoGroups(prev => prev.map(g => {
+                    if (g.id !== group.id) return g;
+                    const newPhotos = [...g.photos];
+                    newPhotos[pIndex] = updatedPhoto;
+                    return { ...g, photos: newPhotos };
+                  }));
+                }}
+                listType={`ba-serah-terima-${group.id}`}
+                hideHeader={groupIndex > 0}
+              />
+
+              <LiveCollagePreview
+                photos={group.photos}
+                onCollageChange={(file, url, annotation) => {
+                  setPhotoGroups(prev => prev.map(g => g.id === group.id ? { ...g, autoCollageFile: file, autoCollageUrl: url, collageAnnotation: annotation } : g));
+                }}
+              />
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={addPhotoGroup}
+            className="w-full p-5 border-2 border-dashed border-blue-300 rounded-xl bg-blue-50 hover:bg-blue-100 transition-colors group flex flex-col items-center justify-center gap-1.5 text-center"
+          >
+            <div className="w-10 h-10 rounded-full bg-blue-100 group-hover:scale-110 transition-transform flex items-center justify-center text-blue-600 shadow-sm">
+              <Plus className="w-5 h-5" />
+            </div>
+            <span className="text-sm font-bold text-blue-700 block">Tambah Grup Kolase Baru</span>
+            <span className="text-xs text-blue-500 block">Klik untuk membuat grup kolase foto baru</span>
+          </button>
+        </div>
 
         <div className="flex flex-col sm:flex-row gap-4 mt-8">
           <button
@@ -807,8 +792,7 @@ export const TabBASerahTerima: React.FC = () => {
           signaturePenerima={signaturePenerima}
           isPenyerahSses={isPenyerahSses}
           isPenerimaSses={isPenerimaSses}
-          photos={photos}
-          autoCollageUrl={autoCollageUrl}
+          photoGroups={photoGroups.map(g => ({ photos: g.photos, collageUrl: g.autoCollageUrl ?? null }))}
           formatDateIndo={formatDateIndo}
         />
       </div>

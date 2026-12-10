@@ -21,6 +21,11 @@ export interface BaData {
   penerimaInstansi: string;
 }
 
+export interface BAPhotoGroup {
+  photos: { preview: string }[];
+  collageUrl: string | null;
+}
+
 export interface BADocumentPrintProps {
   baData: BaData;
   items: ItemSerahTerima[];
@@ -28,8 +33,8 @@ export interface BADocumentPrintProps {
   signaturePenerima: string | null;
   isPenyerahSses: boolean;
   isPenerimaSses: boolean;
-  photos: { preview: string }[];
-  autoCollageUrl: string | null;
+  /** Grup kolase: tiap grup yang berisi foto menjadi satu blok dokumentasi di lembar lampiran. */
+  photoGroups: BAPhotoGroup[];
   formatDateIndo: (dateStr: string) => string;
 }
 
@@ -40,10 +45,10 @@ export const BADocumentPrint = forwardRef<HTMLDivElement, BADocumentPrintProps>(
   signaturePenerima,
   isPenyerahSses,
   isPenerimaSses,
-  photos,
-  autoCollageUrl,
+  photoGroups,
   formatDateIndo
 }, ref) => {
+  const filledGroups = photoGroups.filter(g => g.photos.length > 0);
   return (
     <div ref={ref} className="space-y-8 print:space-y-0">
       <div className="bg-white p-8 rounded-xl border border-slate-300 shadow-md text-slate-900 font-sans space-y-6 print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none print:space-y-4 print:text-black">
@@ -166,7 +171,7 @@ export const BADocumentPrint = forwardRef<HTMLDivElement, BADocumentPrintProps>(
       </div>
 
       {/* LEMBAR LAMPIRAN DOKUMENTASI / EVIDENCE (LEMBAR 2 - HANYA JIKA ADA FOTO YANG DITAMBAHKAN) */}
-      {photos.length > 0 && (
+      {filledGroups.length > 0 && (
         <div className="html2pdf__page-break print:mt-0 print:border-none print:p-0 print:pt-0 print:break-before-page print:[page-break-before:always]">
           <div data-html2canvas-ignore="true" className="flex items-center justify-between mb-4 print:hidden">
             <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
@@ -199,39 +204,43 @@ export const BADocumentPrint = forwardRef<HTMLDivElement, BADocumentPrintProps>(
               </div>
             </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-800 print:text-black">Dokumentasi Fisik Barang:</p>
-              {autoCollageUrl ? (
-                <div className="flex justify-center items-center rounded-lg border border-slate-300 print:border-slate-400 p-2 bg-slate-50 print:bg-white overflow-hidden">
-                  <img
-                    src={autoCollageUrl}
-                    alt="Evidence Kolase Foto"
-                    className="max-h-[580px] w-auto max-w-full object-contain rounded"
-                  />
-                </div>
-              ) : photos.length === 1 ? (
-                <div className="flex justify-center items-center rounded-lg border border-slate-300 print:border-slate-400 p-2 bg-slate-50 print:bg-white overflow-hidden">
-                  <img
-                    src={photos[0].preview}
-                    alt="Evidence Foto Barang"
-                    className="max-h-[580px] w-auto max-w-full object-contain rounded"
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  {photos.map((p, idx) => (
-                    <div key={idx} className="border border-slate-300 print:border-slate-400 p-2 rounded-lg bg-slate-50 print:bg-white flex flex-col items-center">
-                      <img
-                        src={p.preview}
-                        alt={`Evidence Foto ${idx + 1}`}
-                        className="max-h-[260px] w-auto max-w-full object-contain rounded"
-                      />
-                      <span className="text-[10px] text-slate-600 print:text-black mt-1 font-semibold">Foto {idx + 1}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {filledGroups.map((group, groupIdx) => (
+              <div key={groupIdx} className="space-y-2 print:break-inside-avoid">
+                <p className="text-xs font-bold text-slate-800 print:text-black">
+                  Dokumentasi Fisik Barang{filledGroups.length > 1 ? ` — Kolase ${groupIdx + 1}` : ''}:
+                </p>
+                {group.collageUrl ? (
+                  <div className="flex justify-center items-center rounded-lg border border-slate-300 print:border-slate-400 p-2 bg-slate-50 print:bg-white overflow-hidden">
+                    <img
+                      src={group.collageUrl}
+                      alt={`Evidence Kolase Foto ${groupIdx + 1}`}
+                      className={`w-auto max-w-full object-contain rounded ${filledGroups.length > 1 ? 'max-h-[300px]' : 'max-h-[580px]'}`}
+                    />
+                  </div>
+                ) : group.photos.length === 1 ? (
+                  <div className="flex justify-center items-center rounded-lg border border-slate-300 print:border-slate-400 p-2 bg-slate-50 print:bg-white overflow-hidden">
+                    <img
+                      src={group.photos[0].preview}
+                      alt={`Evidence Foto Barang ${groupIdx + 1}`}
+                      className={`w-auto max-w-full object-contain rounded ${filledGroups.length > 1 ? 'max-h-[300px]' : 'max-h-[580px]'}`}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {group.photos.map((p, idx) => (
+                      <div key={idx} className="border border-slate-300 print:border-slate-400 p-2 rounded-lg bg-slate-50 print:bg-white flex flex-col items-center">
+                        <img
+                          src={p.preview}
+                          alt={`Evidence Foto ${idx + 1}`}
+                          className="max-h-[260px] w-auto max-w-full object-contain rounded"
+                        />
+                        <span className="text-[10px] text-slate-600 print:text-black mt-1 font-semibold">Foto {idx + 1}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
 
             <div className="pt-2 text-center text-[10px] text-slate-500 print:text-black italic">
               Lampiran dokumentasi foto ini merupakan bagian resmi dari Berita Acara Serah Terima Barang tanggal {formatDateIndo(baData.tanggal)}.

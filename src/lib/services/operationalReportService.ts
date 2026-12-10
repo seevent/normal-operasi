@@ -197,6 +197,49 @@ export const resolveLogShift = (
 export const getLogReportShift = (log: OperationalLog): { tanggal: string; shift: string } =>
   assignReportShift(log.tanggal, log.waktu, log.created_at) || { tanggal: log.tanggal, shift: log.shift };
 
+export interface OnDutyShiftWindow {
+  targetDate: string;
+  targetShiftCode: 'PS' | 'M';
+}
+
+/**
+ * Jendela tampil daftar personel berdinas untuk form dengan input tanggal+pukul bebas (BA Serah Terima).
+ * Shift PS tampil 08:00 - 21:59 pada tanggalnya; shift M tampil 20:00 tanggalnya sampai 09:59 hari berikutnya.
+ * Pada irisan (08:00 - 09:59 dan 20:00 - 21:59) personel PS dan M tampil bersamaan:
+ * - 00:00 - 07:59: M tanggal sebelumnya
+ * - 08:00 - 09:59: PS tanggal ini + M tanggal sebelumnya
+ * - 10:00 - 19:59: PS tanggal ini
+ * - 20:00 - 21:59: PS tanggal ini + M tanggal ini
+ * - 22:00 - 23:59: M tanggal ini
+ */
+export const resolveOnDutyShiftWindows = (
+  targetDateInput: string,
+  targetTimeInput: string
+): { windows: OnDutyShiftWindow[]; shiftLabel: string } => {
+  const parts = targetDateInput.split('-').map(Number);
+  let hour = parseInt((targetTimeInput || '').split(':')[0], 10);
+  if (isNaN(hour)) hour = new Date().getHours();
+
+  const inputDate = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+  const previousDate = new Date(inputDate);
+  previousDate.setDate(previousDate.getDate() - 1);
+
+  const ps: OnDutyShiftWindow = { targetDate: getLocalDateString(inputDate), targetShiftCode: 'PS' };
+  const mToday: OnDutyShiftWindow = { targetDate: getLocalDateString(inputDate), targetShiftCode: 'M' };
+  const mPrevious: OnDutyShiftWindow = { targetDate: getLocalDateString(previousDate), targetShiftCode: 'M' };
+
+  let windows: OnDutyShiftWindow[];
+  if (hour < 8) windows = [mPrevious];
+  else if (hour < 10) windows = [ps, mPrevious];
+  else if (hour < 20) windows = [ps];
+  else if (hour < 22) windows = [ps, mToday];
+  else windows = [mToday];
+
+  const shiftLabel =
+    windows.length > 1 ? 'Shift Pagi/Siang & Malam' : windows[0].targetShiftCode === 'PS' ? 'Shift Pagi/Siang' : 'Shift Malam';
+  return { windows, shiftLabel };
+};
+
 export interface OnDutyPersonel {
   id: string;
   /** Nama ringkas untuk laporan harian (Initial Report, Perbaikan). */
@@ -205,6 +248,8 @@ export interface OnDutyPersonel {
   fullName?: string;
   unit: string;
   jabatan?: string;
+  /** Shift asal personel; hanya diisi oleh `fetchOnDutyPersonnelAt`. */
+  shift?: 'PS' | 'M';
 }
 
 /**
@@ -245,6 +290,33 @@ export const fetchOnDutyPersonnel = async (
     console.error('Error in fetchOnDutyPersonnel:', err);
     return [];
   }
+};
+
+/**
+ * Personel berdinas pada tanggal+pukul tertentu (lihat `resolveOnDutyShiftWindows`).
+ * Pada jam irisan PS dan M, kedua shift digabung; satu orang hanya muncul sekali.
+ */
+export const fetchOnDutyPersonnelAt = async (
+  targetDateInput: string,
+  targetTimeInput: string
+): Promise<{ list: OnDutyPersonel[]; shiftLabel: string; overlap: boolean }> => {
+  const { windows, shiftLabel } = resolveOnDutyShiftWindows(targetDateInput, targetTimeInput);
+  const results = await Promise.all(
+    windows.map(async (w) => {
+      const people = await fetchOnDutyPersonnel(w.targetDate, w.targetShiftCode);
+      return people.map((p): OnDutyPersonel => ({ ...p, shift: w.targetShiftCode }));
+    })
+  );
+
+  const seen = new Set<string>();
+  const list: OnDutyPersonel[] = [];
+  for (const p of results.flat()) {
+    const key = (p.fullName || p.name).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(p);
+  }
+  return { list, shiftLabel, overlap: windows.length > 1 };
 };
 
 /**
