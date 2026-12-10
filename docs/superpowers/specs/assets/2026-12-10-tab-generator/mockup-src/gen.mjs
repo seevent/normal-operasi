@@ -1,0 +1,326 @@
+// Generator mockup HTML untuk desain Tab Generator (bukan kode aplikasi).
+import { writeFileSync, mkdirSync } from 'node:fs';
+mkdirSync('pages', { recursive: true });
+
+const P = {
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  hist: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+  tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/>',
+  edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>',
+  trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  report: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  tri: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+};
+const ic = (n, c = 'w-4 h-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+
+// Placeholder foto generator (BUKAN foto asli).
+const photo = (sn, cls = 'w-16 h-16', tone = '#334155') => `
+<div class="${cls} rounded-lg overflow-hidden border border-slate-300 relative shrink-0" style="background:linear-gradient(135deg,${tone},#0f172a)">
+  <svg viewBox="0 0 64 64" class="absolute inset-0 w-full h-full">
+    <rect x="12" y="18" width="40" height="30" rx="4" fill="#64748b" stroke="#94a3b8"/>
+    <rect x="18" y="12" width="28" height="8" rx="2" fill="#475569"/>
+    <circle cx="22" cy="33" r="5" fill="#1e293b" stroke="#cbd5e1"/>
+    <rect x="31" y="27" width="17" height="9" rx="1" fill="#f8fafc"/>
+    <path d="M33 30h13M33 33h9" stroke="#0f172a" stroke-width="1.2"/>
+  </svg>
+  <span class="absolute bottom-0 inset-x-0 text-[7px] leading-tight text-center font-bold text-white bg-black/55 py-0.5">CONTOH</span>
+</div>`;
+
+const mockBanner = `<div class="bg-amber-300 text-amber-950 text-[11px] font-bold text-center py-1 px-2">MOCKUP DESAIN · belum diimplementasikan · SN &amp; foto generator = contoh</div>`;
+
+const tabsPage2 = [
+  ['Report', 'report', 'from-blue-500 via-blue-600 to-indigo-700'],
+  ['TIP', 'tri', 'from-amber-400 via-yellow-500 to-amber-600'],
+  ['Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', true],
+  ['Data', 'db', 'from-fuchsia-400 via-purple-500 to-indigo-600'],
+];
+const chrome = (label, iconName, grad, body, { wide = false, showTabs = true, activeTab = 'Generator' } = {}) => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../out.css"></head>
+<body class="bg-slate-100 font-sans antialiased">${mockBanner}
+<div class="min-h-screen py-3 px-2 sm:py-6 sm:px-4 flex justify-center">
+<div class="w-full ${wide ? 'max-w-6xl xl:max-w-7xl' : 'max-w-2xl'} bg-white rounded-2xl shadow-xl overflow-clip border border-slate-200">
+  <div class="relative overflow-hidden bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 px-4 py-4 border-b border-blue-700/50">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center bg-gradient-to-b ${grad} border-t border-white/40 ring-2 ring-white/20 text-white">${ic(iconName, 'w-5 h-5')}</div>
+      <div><div class="flex items-center gap-2"><h1 class="text-xl font-black text-white tracking-tight">SSES T2</h1><span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/25 text-blue-100 border border-blue-400/30">${label}</span></div>
+      <p class="text-blue-200 text-xs font-medium">WhatsApp Report Generator</p></div>
+    </div>
+  </div>
+  ${showTabs ? `<div class="bg-slate-50 border-b border-slate-200"><div class="grid grid-cols-4">
+    ${tabsPage2.map(([l, i, g]) => `<div class="min-h-[70px] py-2 px-1 flex flex-col items-center justify-center gap-1.5 border-r border-b border-slate-200 ${l === activeTab ? 'bg-white' : ''}"><div class="w-7 h-7 rounded-lg flex items-center justify-center bg-gradient-to-b ${g} text-white">${ic(i, 'w-4 h-4')}</div><span class="text-[10px] font-bold ${l === activeTab ? 'text-blue-700' : 'text-slate-600'}">${l}</span>${l === activeTab ? '<span class="h-0.5 w-8 bg-blue-600 rounded"></span>' : ''}</div>`).join('')}
+    ${Array.from({ length: 4 }).map(() => '<div class="min-h-[70px] bg-slate-100/60 border-r border-slate-200"></div>').join('')}
+  </div><div class="bg-slate-100 px-3 py-1.5 border-t border-slate-200 text-[11px] font-bold text-blue-700">‹ Kembali ke Halaman 1 <span class="float-right text-slate-400">Halaman 2/2</span></div></div>` : ''}
+  ${body}
+</div></div></body></html>`;
+
+// ---------- Data unit (fakta: SN unit & lokasi dari tabel unit_peralatan/penempatan_peralatan) ----------
+const slot = (pos, g) => g
+  ? `<div class="flex gap-3 items-start p-2.5 rounded-xl border ${g.recent ? 'border-orange-300 bg-orange-50/60' : 'border-slate-200 bg-white'}">
+      ${photo(g.sn, 'w-16 h-16', g.recent ? '#9a3412' : '#334155')}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-800 text-white">${pos}</span>
+        ${g.recent ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-500 text-white">Baru diganti</span>' : ''}</div>
+        <p class="mt-1 text-sm text-slate-500">S/N Generator</p>
+        <p class="font-mono font-bold text-slate-900 text-base leading-tight">${g.sn}</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">${g.src}</p>
+      </div>
+    </div>`
+  : `<div class="flex gap-3 items-center p-2.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50">
+      <div class="w-16 h-16 rounded-lg bg-slate-200 flex items-center justify-center text-slate-400">${ic('cam', 'w-6 h-6')}</div>
+      <div class="min-w-0 flex-1"><span class="text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-300 text-slate-700">${pos}</span>
+      <p class="mt-1 text-sm font-semibold text-slate-500">Belum tercatat</p><p class="text-[11px] text-slate-400">Terisi otomatis saat Perbaikan ganti generator</p></div>
+    </div>`;
+
+const unitCard = (u) => `
+<div class="border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden">
+  <div class="px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex items-start gap-2.5">
+    <div class="bg-white border border-slate-200 p-2 rounded-lg text-slate-600">${ic('cpu', 'w-4 h-4')}</div>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1.5 flex-wrap"><span class="text-xs font-bold px-2 py-0.5 bg-slate-800 text-white rounded flex items-center gap-1">${ic('hash', 'w-3 h-3')} Titik ${u.titik}</span><span class="text-xs font-semibold text-slate-600">${u.tipe}</span></div>
+      <div class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/60">S/N Unit X-Ray: <strong class="font-mono">${u.sn}</strong></div>
+    </div>
+    ${u.hist ? `<button class="text-[11px] font-bold text-slate-600 bg-white border border-slate-300 rounded-lg px-2 py-1.5 flex items-center gap-1">${ic('hist', 'w-3.5 h-3.5')} Riwayat ${u.hist}</button>` : ''}
+  </div>
+  <div class="p-2.5 grid grid-cols-1 gap-2">${u.slots.map(([p, g]) => slot(p, g)).join('')}</div>
+</div>`;
+
+const pscpE = [
+  { titik: '1', tipe: 'Rapiscan 620DV', sn: '61208N31', slots: [['Vertikal', { sn: 'V-2211-0457', src: 'Data awal · 1 Des 2026' }], ['Horizontal', { sn: 'H-2211-0462', src: 'Data awal · 1 Des 2026' }]] },
+  { titik: '2', tipe: 'Rapiscan 620DV', sn: '6191223', hist: 3, slots: [['Vertikal', { sn: 'V-2108-0193', src: 'Data awal · 1 Des 2026' }], ['Horizontal', { sn: 'H-2305-0711', src: 'Perbaikan · 9 Des 2026 · Ahmad & Budi', recent: true }]] },
+  { titik: '3', tipe: 'Rapiscan 620DV', sn: '61208N33', slots: [['Vertikal', { sn: 'V-2004-0088', src: 'Data awal · 1 Des 2026' }], ['Horizontal', null]] },
+  { titik: '4', tipe: 'Rapiscan 620DV', sn: '6191711', slots: [['Vertikal', null], ['Horizontal', null]] },
+];
+
+const groupHeader = (name, units, filled, total, open) => `
+<div class="flex items-center justify-between px-3 py-3 ${open ? 'bg-blue-600 text-white' : 'bg-white text-slate-800'} rounded-xl border ${open ? 'border-blue-600' : 'border-slate-200'} shadow-sm">
+  <div class="flex items-center gap-2 min-w-0">${ic('pin', 'w-4 h-4')}<span class="font-bold">${name}</span><span class="text-xs font-semibold ${open ? 'text-blue-100' : 'text-slate-500'}">${units} unit</span></div>
+  <div class="flex items-center gap-2"><span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${open ? 'bg-white/20' : filled === total ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}">${filled}/${total} generator</span>${ic(open ? 'down' : 'right', 'w-4 h-4')}</div>
+</div>`;
+
+// ---------- Layar 1: Tab Generator ----------
+const s1 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+<div class="p-3 sm:p-6 space-y-4">
+  <div class="flex items-start justify-between border-b pb-3">
+    <div><h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">${ic('zap', 'w-5 h-5 text-orange-500')} Generator X-Ray</h2>
+    <p class="text-xs text-slate-500 mt-0.5">S/N &amp; foto generator per unit X-Ray. Diperbarui otomatis dari laporan Perbaikan yang mengganti generator.</p></div>
+  </div>
+  <div class="grid grid-cols-3 gap-2">
+    <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5"><p class="text-[10px] font-bold text-slate-500 uppercase">Unit X-Ray</p><p class="text-2xl font-black text-slate-800">48</p></div>
+    <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5"><p class="text-[10px] font-bold text-emerald-700 uppercase">Generator tercatat</p><p class="text-2xl font-black text-emerald-700">5<span class="text-sm font-bold text-emerald-600">/96</span></p></div>
+    <div class="rounded-xl bg-orange-50 border border-orange-200 p-2.5"><p class="text-[10px] font-bold text-orange-700 uppercase">Diganti 30 hari</p><p class="text-2xl font-black text-orange-600">1</p></div>
+  </div>
+  <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+    <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search')}</span><input class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base bg-white" placeholder="Cari S/N unit, S/N generator, lokasi…"></div>
+    <div class="flex gap-2 overflow-x-auto">
+      ${['Semua', 'Belum tercatat', 'Diganti 30 hari'].map((t, i) => `<span class="whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-bold ${i === 0 ? 'bg-blue-600 text-white' : 'bg-white border border-slate-300 text-slate-600'}">${t}</span>`).join('')}
+    </div>
+  </div>
+  <div class="space-y-2.5">
+    ${groupHeader('PSCP D', 5, 0, 10, false)}
+    ${groupHeader('PSCP E', 5, 5, 10, true)}
+    <div class="space-y-2.5 pl-1">${pscpE.map(unitCard).join('')}
+      <p class="text-center text-xs text-slate-400">… Titik 5</p></div>
+    ${groupHeader('PSCP F', 4, 0, 8, false)}
+    ${groupHeader('PSCP Umrah', 7, 0, 14, false)}
+    ${groupHeader('HBSCP', 14, 0, 28, false)}
+    ${groupHeader('SSCP E', 1, 0, 2, false)}
+  </div>
+</div>`);
+
+// ---------- Layar 2: Riwayat + pratinjau foto ----------
+const s2 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+<div class="relative">
+<div class="p-3 space-y-3 opacity-40">${groupHeader('PSCP E', 5, 5, 10, true)}${unitCard(pscpE[1])}</div>
+<div class="absolute inset-0 bg-slate-900/50"></div>
+<div class="absolute inset-x-0 top-6 mx-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+  <div class="flex items-start justify-between p-4 border-b border-slate-100">
+    <div><h4 class="font-bold text-slate-800 flex items-center gap-2">${ic('hist', 'w-5 h-5 text-orange-500')} Riwayat Generator</h4>
+    <p class="text-xs text-slate-500 mt-0.5">PSCP E · Titik 2 · Rapiscan 620DV · S/N unit <b class="font-mono">6191223</b></p></div>
+    <span class="p-1.5 text-slate-400">${ic('x', 'w-5 h-5')}</span>
+  </div>
+  <div class="p-4 space-y-4">
+    <div class="rounded-xl overflow-hidden border border-slate-200">${photo('', 'w-full h-44', '#9a3412')}
+      <div class="px-3 py-2 bg-slate-50 text-xs text-slate-600 flex justify-between gap-2"><span class="whitespace-nowrap"><b>Horizontal</b> · S/N <b class="font-mono">H-2305-0711</b></span><span class="whitespace-nowrap">ketuk = perbesar</span></div></div>
+    <div>
+      <p class="text-xs font-black uppercase tracking-wide text-slate-500 mb-2">Horizontal</p>
+      <ol class="relative border-l-2 border-slate-200 ml-2 space-y-3">
+        <li class="ml-4"><span class="absolute -left-[7px] w-3 h-3 rounded-full bg-orange-500 ring-4 ring-orange-100"></span>
+          <div class="flex items-center gap-2"><span class="font-mono font-bold text-slate-900">H-2305-0711</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">TERPASANG</span></div>
+          <p class="text-[11px] text-slate-500">Dipasang 9 Des 2026 · Perbaikan · Ahmad &amp; Budi</p>
+          <p class="text-[11px] font-semibold text-blue-600 flex items-center gap-1">${ic('file', 'w-3 h-3')} Lihat laporan perbaikan</p></li>
+        <li class="ml-4"><span class="absolute -left-[7px] w-3 h-3 rounded-full bg-slate-400"></span>
+          <div class="flex items-center gap-2"><span class="font-mono font-bold text-slate-500 line-through">H-1904-0031</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">DILEPAS · RUSAK</span></div>
+          <p class="text-[11px] text-slate-500">1 Des 2026 – 9 Des 2026 · Data awal</p></li>
+      </ol>
+    </div>
+    <div>
+      <p class="text-xs font-black uppercase tracking-wide text-slate-500 mb-2">Vertikal</p>
+      <ol class="relative border-l-2 border-slate-200 ml-2"><li class="ml-4"><span class="absolute -left-[7px] w-3 h-3 rounded-full bg-emerald-500"></span>
+        <div class="flex items-center gap-2"><span class="font-mono font-bold text-slate-900">V-2108-0193</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">TERPASANG</span></div>
+        <p class="text-[11px] text-slate-500">Sejak 1 Des 2026 · Data awal (diisi admin)</p></li></ol>
+    </div>
+  </div>
+</div>
+<div class="h-[220px]"></div>
+</div>`);
+
+// ---------- Form perbaikan ----------
+const perbaikanTop = (tindak) => `
+<div class="bg-blue-50/50 px-5 py-4 border-b border-slate-200">
+  <label class="block text-sm font-bold text-blue-900 mb-2 flex items-center gap-2">${ic('cpu', 'w-5 h-5 text-blue-600')} Pilihan Peralatan</label>
+  <div class="w-full px-4 py-3 bg-white border border-blue-300 rounded-xl text-slate-800 font-medium shadow-sm">X-Ray Rapiscan 620DV</div>
+</div>
+<div class="p-5 space-y-6">
+  <div class="space-y-3">
+    <h2 class="text-lg font-semibold text-slate-800 flex items-center gap-2 border-b pb-2">${ic('wrench', 'w-5 h-5 text-blue-600')} Informasi Laporan Perbaikan</h2>
+    <label class="block text-sm font-medium text-slate-700">Lokasi</label>
+    <div class="flex gap-2"><div class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white flex items-center gap-2">${ic('pin', 'w-4 h-4 text-slate-400')} PSCP E</div><div class="w-1/3 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50">2</div></div>
+    <p class="text-xs text-slate-400">… Sumber laporan, indikasi awal, waktu, teknisi (tidak berubah)</p>
+  </div>
+  <div class="space-y-2">
+    <h2 class="text-lg font-semibold text-slate-800 flex items-center gap-2 border-b pb-2">${ic('file', 'w-5 h-5 text-blue-600')} Detail Pekerjaan</h2>
+    <label class="block text-sm font-medium text-slate-700">Tindak Lanjut</label>
+    <div class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 whitespace-pre-line">${tindak}</div>
+  </div>`;
+
+const genSection = ({ error = false } = {}) => `
+  <div class="rounded-2xl border-2 ${error ? 'border-rose-400' : 'border-orange-300'} bg-orange-50/50 overflow-hidden" data-field="generator">
+    <div class="px-4 py-3 bg-gradient-to-r from-orange-500 to-red-500 text-white flex items-center gap-2">${ic('zap', 'w-5 h-5')}<h3 class="font-bold">Penggantian Generator</h3><span class="ml-auto text-[10px] font-bold bg-white/25 px-2 py-0.5 rounded whitespace-nowrap">KHUSUS X-RAY</span></div>
+    <div class="p-4 space-y-4">
+      ${error ? `<div class="p-3 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold flex gap-2">${ic('alert', 'w-4 h-4 mt-0.5')}<span>Tindak lanjut menyebut <b>"penggantian generator"</b>. Lengkapi data generator baru, atau pilih "Tidak" bila generator tidak jadi diganti.</span></div>` : ''}
+      <div><p class="text-sm font-medium text-slate-700 mb-2">Apakah ada generator yang diganti?</p>
+        <div class="grid grid-cols-2 gap-2"><span class="py-2.5 text-center rounded-xl bg-orange-500 text-white font-bold text-sm ring-2 ring-orange-300">Ya, ganti generator</span><span class="py-2.5 text-center rounded-xl bg-white border border-slate-300 text-slate-600 font-bold text-sm">Tidak</span></div></div>
+      <div class="rounded-xl bg-white border border-slate-200 p-3">
+        <p class="text-[11px] font-bold text-slate-500 uppercase">Unit X-Ray (dari Peralatan + Lokasi)</p>
+        <p class="font-bold text-slate-800 text-sm mt-0.5">Rapiscan 620DV · PSCP E Titik 2</p>
+        <p class="text-xs font-semibold text-blue-700">S/N unit: <span class="font-mono">6191223</span></p>
+      </div>
+      <div><p class="text-sm font-medium text-slate-700 mb-2">Posisi generator yang diganti <span class="text-rose-500">*</span></p>
+        <div class="grid grid-cols-2 gap-2"><span class="py-2.5 text-center rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm">Vertikal</span><span class="py-2.5 text-center rounded-xl bg-slate-800 text-white font-bold text-sm">Horizontal ✓</span></div>
+        <p class="text-[11px] text-slate-500 mt-1.5">Terpasang sekarang: <b class="font-mono">H-1904-0031</b> → akan ditandai dilepas.</p></div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">S/N generator baru <span class="text-rose-500">*</span></label>
+        <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('tag')}</span>
+        <input class="w-full pl-9 pr-3 py-2.5 border rounded-lg text-base font-mono ${error ? 'border-red-500 ring-2 ring-red-300 bg-red-50/50' : 'border-slate-300 bg-white'}" value="${error ? '' : 'H-2305-0711'}" placeholder="Ketik S/N sesuai label generator"></div>
+        ${error ? `<p class="text-xs font-semibold text-rose-500 flex items-center gap-1 mt-1">${ic('alert', 'w-3.5 h-3.5')} S/N generator baru wajib diisi!</p>` : ''}</div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Foto generator baru (label S/N terlihat) <span class="text-rose-500">*</span></label>
+        ${error
+          ? `<div class="h-28 rounded-xl border-2 border-dashed border-red-400 bg-red-50/50 flex flex-col items-center justify-center text-rose-500">${ic('cam', 'w-7 h-7')}<span class="text-xs font-bold mt-1">Ambil / pilih foto</span></div><p class="text-xs font-semibold text-rose-500 flex items-center gap-1 mt-1">${ic('alert', 'w-3.5 h-3.5')} Foto generator wajib diunggah!</p>`
+          : `<div class="flex items-center gap-3">${photo('', 'w-28 h-28', '#9a3412')}<div class="text-xs text-slate-500 space-y-1"><p class="font-semibold text-emerald-600 flex items-center gap-1">${ic('check', 'w-3.5 h-3.5')} 1 foto siap</p><p>Tidak masuk kolase WA; disimpan sebagai foto generator unit ini.</p><p class="font-bold text-blue-600">Ganti foto</p></div></div>`}</div>
+      <div><label class="block text-sm font-medium text-slate-700 mb-1">Kondisi generator lama</label>
+        <div class="px-3 py-2.5 border border-slate-300 rounded-lg text-base bg-white flex justify-between">Rusak ${ic('down', 'w-4 h-4 text-slate-400')}</div></div>
+    </div>
+  </div>
+  <button class="w-full py-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold rounded-xl text-base flex items-center justify-center gap-2 shadow-lg">${ic('share', 'w-5 h-5')} Bagikan ke WhatsApp</button>
+  <p class="text-[11px] text-center text-slate-500">Setelah dibagikan: foto diunggah, laporan tersimpan, lalu S/N + foto generator tercatat di unit ini (tab Generator &amp; Data).</p>
+</div>`;
+
+const tindakOk = '• Pengecekan graph generator horizontal, kV/mA tidak muncul\n• Penggantian generator horizontal\n• Kolimasi generator, running test normal';
+const s3 = chrome('Perbaikan', 'wrench', 'from-rose-400 via-rose-500 to-red-600', perbaikanTop(tindakOk) + genSection(), { showTabs: false });
+const s4 = chrome('Perbaikan', 'wrench', 'from-rose-400 via-rose-500 to-red-600', perbaikanTop(tindakOk) + genSection({ error: true }), { showTabs: false });
+
+// ---------- Layar 5: Data > Manajemen Aset > Penempatan Mesin ----------
+const genLine = (v, h) => `<div class="flex items-center gap-1.5 mt-1 text-xs font-semibold text-orange-800 bg-orange-50 px-2 py-0.5 rounded border border-orange-200 w-fit flex-wrap">${ic('zap', 'w-3 h-3')} Generator: <span>Vertikal <strong class="font-mono">${v || '—'}</strong></span><span class="text-orange-400">•</span><span>Horizontal <strong class="font-mono">${h || '—'}</strong></span></div>`;
+const placement = (lok, tipe, sn, titik, v, h) => `
+<div class="flex flex-col md:flex-row md:items-center justify-between p-4 border border-slate-200 rounded-xl bg-white shadow-sm gap-3">
+  <div class="flex items-start gap-4 min-w-0 flex-1"><div class="bg-slate-100 p-2.5 rounded-lg text-slate-600">${ic('cpu', 'w-5 h-5')}</div>
+  <div class="min-w-0"><div class="flex items-center gap-1.5 mb-1"><span class="text-xs font-bold px-2 py-0.5 bg-slate-100 text-slate-600 rounded flex items-center gap-1">${ic('pin', 'w-3 h-3')} ${lok}</span><span class="text-xs font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded">X-Ray</span></div>
+  <p class="font-bold text-slate-800">${tipe}</p>
+  <div class="flex items-center gap-1.5 mt-1 text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/60 w-fit">S/N: <strong class="font-mono">${sn}</strong> <span class="text-blue-500">• API</span></div>
+  ${genLine(v, h)}
+  <div class="flex items-center gap-1 text-sm text-slate-500 mt-1">${ic('hash', 'w-3.5 h-3.5')} Titik: <strong class="text-slate-700">${titik}</strong></div></div></div>
+  <div class="flex gap-2 shrink-0">
+    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg">${ic('pin', 'w-3.5 h-3.5')} Edit Penempatan</span>
+    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg">${ic('edit', 'w-3.5 h-3.5')} Edit Unit</span>
+    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg">${ic('trash', 'w-3.5 h-3.5')} Hapus</span></div>
+</div>`;
+
+const dataTabs = (active) => `
+<div class="bg-slate-800 text-white p-2 flex gap-1 overflow-x-auto">${['Upload Jadwal Excel', 'Sparepart List', 'Manajemen Aset (Lokasi & Mesin)', 'Peralatan Preventive', 'Personel', 'Checklist Config'].map((t) => `<span class="px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap ${t.startsWith('Manajemen') ? 'bg-blue-600' : 'text-slate-300'}">${t}</span>`).join('')}</div>
+<div class="p-4 md:p-6 bg-slate-50"><div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+<div class="flex border-b border-slate-200 bg-slate-50">${[['Penempatan Mesin', 'grid'], ['Unit Peralatan', 'layers'], ['Master Lokasi', 'pin'], ['Master Peralatan', 'db']].map(([t, i]) => `<span class="flex items-center gap-2 px-5 py-4 font-bold text-sm ${t === active ? 'text-blue-600 border-b-2 border-blue-600 bg-white' : 'text-slate-500'}">${ic(i)} ${t}</span>`).join('')}</div>`;
+
+const s5 = chrome('Data', 'db', 'from-fuchsia-400 via-purple-500 to-indigo-600', `
+${dataTabs('Penempatan Mesin')}
+<div class="p-6 grid grid-cols-12 gap-6">
+  <div class="col-span-4"><div class="bg-blue-50 p-5 rounded-xl border border-blue-100 space-y-3"><h3 class="font-bold text-blue-900 flex items-center gap-2">${ic('plus', 'w-5 h-5')} Tambah Penempatan</h3>
+  ${['Jenis Peralatan', 'Tipe / Model Mesin', 'Pilih Unit Spesifik (S/N)', 'Lokasi', 'Nomor Titik'].map((l) => `<div><p class="text-xs font-semibold text-blue-800 mb-1">${l}</p><div class="h-9 border border-blue-200 rounded-lg bg-white"></div></div>`).join('')}
+  <p class="text-[11px] text-blue-800/80">(Form tidak berubah)</p></div></div>
+  <div class="col-span-8"><h3 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">${ic('layers', 'w-5 h-5 text-slate-500')} Daftar Mesin Terpasang</h3>
+  <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4"><p class="text-xs font-semibold text-slate-600 mb-1">Cari Mesin</p><div class="h-9 border border-slate-300 rounded-lg bg-white px-3 flex items-center text-sm text-slate-700">PSCP E</div>
+  <p class="text-xs text-slate-500 mt-1.5">(Daftar dipotong untuk mockup) · pencarian juga mencocokkan S/N generator</p></div>
+  <div class="space-y-3">
+    ${placement('PSCP E', 'X-Ray Rapiscan 620DV', '61208N31', '1', 'V-2211-0457', 'H-2211-0462')}
+    ${placement('PSCP E', 'X-Ray Rapiscan 620DV', '6191223', '2', 'V-2108-0193', 'H-2305-0711')}
+    ${placement('PSCP E', 'X-Ray Rapiscan 620DV', '61208N33', '3', 'V-2004-0088', '')}
+    ${placement('PSCP E', 'X-Ray Rapiscan 620DV', '6191711', '4', '', '')}
+  </div></div>
+</div></div></div>`, { wide: true, showTabs: false });
+
+// ---------- Layar 6: Data > Unit Peralatan ----------
+const unitBox = (tipe, sn, lok, v, h) => `
+<div class="border border-slate-200 rounded-xl bg-white p-4 shadow-sm space-y-2">
+  <div class="flex items-center justify-between"><span class="text-xs font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded">X-Ray · Cabin</span><span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Beroperasi</span></div>
+  <p class="font-bold text-slate-800">${tipe}</p>
+  <div class="text-sm space-y-1">
+    <p class="flex items-center gap-2 text-slate-600">${ic('tag', 'w-3.5 h-3.5 text-blue-600')} S/N: <b class="font-mono text-slate-800">${sn}</b></p>
+    <p class="flex items-center gap-2 text-slate-600">${ic('pin', 'w-3.5 h-3.5 text-slate-400')} ${lok}</p>
+  </div>
+  <div class="rounded-lg bg-orange-50 border border-orange-200 p-2.5">
+    <p class="text-[11px] font-black uppercase text-orange-700 flex items-center gap-1">${ic('zap', 'w-3 h-3')} S/N Generator</p>
+    <div class="grid grid-cols-2 gap-2 mt-1 text-xs"><div><p class="text-slate-500">Vertikal</p><p class="font-mono font-bold text-slate-800">${v || '<span class="text-slate-400 font-sans font-semibold">Belum tercatat</span>'}</p></div><div><p class="text-slate-500">Horizontal</p><p class="font-mono font-bold text-slate-800">${h || '<span class="text-slate-400 font-sans font-semibold">Belum tercatat</span>'}</p></div></div>
+    <p class="text-[10px] text-orange-700/80 mt-1.5">Hanya dibaca · diubah lewat Perbaikan / tab Generator</p>
+  </div>
+  <div class="flex gap-2 pt-1"><span class="flex-1 text-center text-xs font-bold py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">Edit</span><span class="flex-1 text-center text-xs font-bold py-2 rounded-lg bg-red-50 text-red-600 border border-red-200">Hapus</span></div>
+</div>`;
+const s6 = chrome('Data', 'db', 'from-fuchsia-400 via-purple-500 to-indigo-600', `
+${dataTabs('Unit Peralatan')}
+<div class="p-6"><h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">${ic('layers', 'w-5 h-5')} Unit Peralatan</h3>
+<p class="text-sm text-slate-500 mb-4">Kelola data fisik setiap unit mesin (S/N, sertifikasi, status operasional &amp; kepemilikan).</p>
+<div class="grid grid-cols-3 gap-4">
+${unitBox('X-Ray Rapiscan 620DV', '61208N31', 'PSCP E · Titik 1', 'V-2211-0457', 'H-2211-0462')}
+${unitBox('X-Ray Rapiscan 620DV', '6191223', 'PSCP E · Titik 2', 'V-2108-0193', 'H-2305-0711')}
+${unitBox('X-Ray Rapiscan 620DV', '61208N33', 'PSCP E · Titik 3', 'V-2004-0088', '')}
+</div></div></div></div>`, { wide: true, showTabs: false });
+
+// ---------- Layar 7: Isi data awal (admin login) ----------
+const s7 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+<div class="relative">
+<div class="p-3 space-y-3 opacity-40">${groupHeader('PSCP E', 5, 5, 10, true)}${unitCard(pscpE[3])}</div>
+<div class="absolute inset-0 bg-slate-900/50"></div>
+<div class="absolute inset-x-0 top-6 mx-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+  <div class="flex items-start justify-between p-4 border-b border-slate-100">
+    <div><h4 class="font-bold text-slate-800 flex items-center gap-2">${ic('plus', 'w-5 h-5 text-orange-500')} Isi Data Awal Generator</h4>
+    <p class="text-xs text-slate-500 mt-0.5">PSCP E · Titik 4 · Rapiscan 620DV · S/N unit <b class="font-mono">6191711</b></p></div>
+    <span class="p-1.5 text-slate-400">${ic('x', 'w-5 h-5')}</span></div>
+  <div class="p-4 space-y-4">
+    <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900 flex gap-2">${ic('lock', 'w-4 h-4')}<span>Hanya untuk admin (login di tab Data). Dipakai sekali untuk mencatat generator yang <b>sudah terpasang</b> sebelum fitur ini ada. Penggantian berikutnya wajib lewat tab Perbaikan.</span></div>
+    <div><p class="text-sm font-medium text-slate-700 mb-2">Posisi</p><div class="grid grid-cols-2 gap-2"><span class="py-2.5 text-center rounded-xl bg-slate-800 text-white font-bold text-sm">Vertikal ✓</span><span class="py-2.5 text-center rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm">Horizontal</span></div></div>
+    <div><label class="block text-sm font-medium text-slate-700 mb-1">S/N generator <span class="text-rose-500">*</span></label><input class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-base font-mono" value="V-1911-0302"></div>
+    <div><label class="block text-sm font-medium text-slate-700 mb-1">Foto generator <span class="text-rose-500">*</span></label><div class="flex items-center gap-3">${photo('', 'w-24 h-24')}<span class="text-xs font-bold text-blue-600">Ganti foto</span></div></div>
+    <button class="w-full py-3 bg-orange-500 text-white font-bold rounded-xl">Simpan Data Awal</button>
+  </div>
+</div>
+<div class="h-[380px]"></div>
+</div>`);
+
+const pages = { '1-tab-generator': s1, '2-riwayat-generator': s2, '3-perbaikan-ganti-generator': s3, '4-perbaikan-wajib-diisi': s4, '5-data-penempatan-mesin': s5, '6-data-unit-peralatan': s6, '7-isi-data-awal-admin': s7 };
+for (const [k, v] of Object.entries(pages)) writeFileSync(`pages/${k}.html`, v);
+console.log(Object.keys(pages).join('\n'));
