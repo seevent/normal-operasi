@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Clock, Calendar, MapPin, Trash2, Cpu, Plus, Share2, CheckCircle, FileText, Camera, Move, AlertCircle, RefreshCw } from 'lucide-react';
+import { Clock, Calendar, MapPin, Trash2, Cpu, Plus, Share2, CheckCircle, FileText, AlertCircle, RefreshCw } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { validateKalibrasi } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
@@ -9,13 +9,13 @@ import { generateWA_Kalibrasi, formatKalibrasiEntryKegiatanDanCatatan } from '..
 import { shareReportWithMedia } from '../../lib/services/shareService';
 import { prefetchVideosForWhatsApp } from '../../lib/services/whatsappVideoService';
 import { processPhotosToCollage, compressImageFile } from '../../lib/utils/canvasUtils';
-import { LiveCollagePreview } from '../shared/LiveCollagePreview';
-import { PhotoUploader } from '../shared/PhotoUploader';
 import { saveOperationalLog, resolveLogShift } from '../../lib/services/operationalReportService';
 import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
 import { KalibrasiParameterFields } from './kalibrasi/KalibrasiParameterFields';
 import { formatLokasi, normalizeLokasi } from '../../lib/utils/lokasiFormat';
-import { KalibrasiPreventivePreview } from './kalibrasi/KalibrasiPreventivePreview';
+import { KalibrasiAttachment } from './kalibrasi/KalibrasiAttachment';
+import { kalibrasiAttachmentSlots, emptyKalibrasiAttachment, KALIBRASI_PARAM_ORDER } from '../../lib/utils/kalibrasiAttachments';
+import type { KalibrasiAttachmentSlot, KalibrasiAttachmentState } from '../../lib/utils/kalibrasiAttachments';
 import { usePreventiveStore } from '../../store/usePreventiveStore';
 import { sayPet } from '../../store/useAppStore';
 import { sendKalibrasiPhotosToPreventive } from '../../lib/services/kalibrasiPreventiveSync';
@@ -66,25 +66,37 @@ export const TabKalibrasi: React.FC = () => {
   });
   const [kalibrasiEntries, setKalibrasiEntries] = useState([createEmptyKalibrasiEntry()]);
 
-  // === STATE UNTUK FOTO KALIBRASI (MULTI KOLASE) ===
-  const [kalibrasiPhotoGroups, setKalibrasiPhotoGroups] = useState<any[]>([
-    { id: Date.now(), photos: [] as any[], isGenerating: false, autoCollageFile: null, collageAnnotation: undefined }
-  ]);
+  // === STATE LAMPIRAN FOTO: satu kolase per peralatan (Access Control: per lokasi), kunci = slot.key ===
+  const [attachments, setAttachments] = useState<Record<string, KalibrasiAttachmentState>>({});
+  const attachmentsRef = React.useRef(attachments);
+  attachmentsRef.current = attachments;
 
-  const photoGroupsRef = React.useRef(kalibrasiPhotoGroups);
-  photoGroupsRef.current = kalibrasiPhotoGroups;
+  const revokePhotos = (photos: any[]) => {
+    photos.forEach((p: any) => {
+      if (p.preview && p.preview.startsWith('blob:')) URL.revokeObjectURL(p.preview);
+    });
+  };
 
   React.useEffect(() => {
     return () => {
-      photoGroupsRef.current.forEach(group => {
-        group.photos.forEach((p: any) => {
-          if (p.preview && p.preview.startsWith('blob:')) {
-            URL.revokeObjectURL(p.preview);
-          }
-        });
-      });
+      Object.values(attachmentsRef.current).forEach(a => revokePhotos(a.photos));
     };
   }, []);
+
+  // Lampiran yang peralatan / lokasi Access Control-nya tidak dipilih lagi (atau entrinya dihapus) dibuang.
+  React.useEffect(() => {
+    const validKeys = new Set(kalibrasiEntries.flatMap(entry => kalibrasiAttachmentSlots(entry).map(slot => slot.key)));
+    const stale = Object.keys(attachmentsRef.current).filter(key => !validKeys.has(key));
+    if (stale.length === 0) return;
+    setAttachments(prev => {
+      const next = { ...prev };
+      stale.forEach(key => {
+        if (next[key]) revokePhotos(next[key].photos);
+        delete next[key];
+      });
+      return next;
+    });
+  }, [kalibrasiEntries]);
 
   const handleKalibrasiGlobalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -229,8 +241,12 @@ export const TabKalibrasi: React.FC = () => {
     });
   };
 
-  // === PHOTO HANDLERS ===
-  const handleKalibrasiPhotoUpload = async (groupId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+  // === PHOTO HANDLERS (per lampiran) ===
+  const updateAttachment = (key: string, fn: (a: KalibrasiAttachmentState) => KalibrasiAttachmentState) => {
+    setAttachments(prev => ({ ...prev, [key]: fn(prev[key] ?? emptyKalibrasiAttachment()) }));
+  };
+
+  const handleAttachmentUpload = async (key: string, e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const files = Array.from(e.target.files);
       const compressedResults = await Promise.all(files.map(f => compressImageFile(f)));
@@ -241,147 +257,72 @@ export const TabKalibrasi: React.FC = () => {
         preview: res.preview,
         zoom: 1
       }));
-      setKalibrasiPhotoGroups(prev => prev.map(group => {
-        if (group.id === groupId) {
-          return { ...group, photos: [...group.photos, ...newPhotos] };
-        }
-        return group;
-      }));
+      updateAttachment(key, a => ({ ...a, photos: [...a.photos, ...newPhotos] }));
     }
   };
 
-  const removeKalibrasiPhoto = (groupId: number, photoIndex: number) => {
-    setKalibrasiPhotoGroups(prev => prev.map(group => {
-      if (group.id === groupId) {
-        const newPhotos = [...group.photos];
-        URL.revokeObjectURL(newPhotos[photoIndex].preview);
-        newPhotos.splice(photoIndex, 1);
-        return { ...group, photos: newPhotos };
-      }
-      return group;
-    }));
+  const removeAttachmentPhoto = (key: string, photoIndex: number) => {
+    updateAttachment(key, a => {
+      const newPhotos = [...a.photos];
+      if (newPhotos[photoIndex]) URL.revokeObjectURL(newPhotos[photoIndex].preview);
+      newPhotos.splice(photoIndex, 1);
+      return { ...a, photos: newPhotos };
+    });
   };
 
-  const updateKalibrasiPhotoZoom = (groupId: number, photoIndex: number, delta: number) => {
-    setKalibrasiPhotoGroups(prev => prev.map(group => {
-      if (group.id === groupId) {
-        const newPhotos = [...group.photos];
-        const currentZoom = newPhotos[photoIndex].zoom || 1;
-        newPhotos[photoIndex] = {
-          ...newPhotos[photoIndex],
-          zoom: Math.max(0.5, Math.min(3, currentZoom + delta))
-        };
-        return { ...group, photos: newPhotos };
-      }
-      return group;
-    }));
+  const updateAttachmentZoom = (key: string, photoIndex: number, delta: number) => {
+    updateAttachment(key, a => {
+      const newPhotos = [...a.photos];
+      const currentZoom = newPhotos[photoIndex].zoom || 1;
+      newPhotos[photoIndex] = { ...newPhotos[photoIndex], zoom: Math.max(0.5, Math.min(3, currentZoom + delta)) };
+      return { ...a, photos: newPhotos };
+    });
   };
 
-  const handleKalibrasiPhotoDrop = (e: React.DragEvent, groupId: number, targetIndex: number) => {
+  const handleAttachmentDrop = (e: React.DragEvent, key: string, targetIndex: number) => {
     e.preventDefault();
     const sourceIndexStr = e.dataTransfer.getData('text/plain');
     if (!sourceIndexStr) return;
     const sourceIndex = parseInt(sourceIndexStr, 10);
     if (sourceIndex === targetIndex || isNaN(sourceIndex)) return;
-
-    setKalibrasiPhotoGroups(prev => prev.map(group => {
-      if (group.id === groupId) {
-        const newPhotos = [...group.photos];
-        const [movedPhoto] = newPhotos.splice(sourceIndex, 1);
-        newPhotos.splice(targetIndex, 0, movedPhoto);
-        return { ...group, photos: newPhotos };
-      }
-      return group;
-    }));
-  };
-
-  const addKalibrasiPhotoGroup = () => {
-    setKalibrasiPhotoGroups(prev => [...prev, { id: Date.now(), photos: [], isGenerating: false, autoCollageFile: null, collageAnnotation: undefined }]);
-  };
-
-  const removeKalibrasiPhotoGroup = (groupId: number) => {
-    if (kalibrasiPhotoGroups.length <= 1) return;
-    setKalibrasiPhotoGroups(prev => {
-      const groupToRemove = prev.find(g => g.id === groupId);
-      if (groupToRemove) {
-        groupToRemove.photos.forEach((p: any) => URL.revokeObjectURL(p.preview));
-      }
-      return prev.filter(g => g.id !== groupId);
+    updateAttachment(key, a => {
+      const newPhotos = [...a.photos];
+      const [movedPhoto] = newPhotos.splice(sourceIndex, 1);
+      newPhotos.splice(targetIndex, 0, movedPhoto);
+      return { ...a, photos: newPhotos };
     });
   };
 
-  const renderKalibrasiPhotoSection = () => (
-    <div className="space-y-6 bg-white p-6 rounded-xl border border-slate-200 shadow-sm mt-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-4 gap-2">
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-          <Camera className="w-5 h-5 text-blue-600" /> Lampiran Foto/Video
-        </h2>
-        <div className="flex flex-col items-end gap-1">
-          <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-1 rounded w-fit">Kirim multi kolase sekaligus</span>
-          <span className="text-xs text-slate-500 font-medium flex items-center gap-1"><Move className="w-3 h-3" /> Geser foto untuk urutkan</span>
-        </div>
-      </div>
-      
-      <div className="space-y-6">
-        {kalibrasiPhotoGroups.map((group, groupIndex) => (
-          <div key={group.id} className="p-4 sm:p-5 bg-blue-50/30 border border-blue-100 rounded-xl space-y-4 relative shadow-sm">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-              <div className="flex-1 w-full flex items-center gap-3">
-                <h3 className="font-bold text-blue-900 text-sm">Grup Kolase {groupIndex + 1}</h3>
-              </div>
-              {kalibrasiPhotoGroups.length > 1 && (
-                <button 
-                  type="button" 
-                  onClick={() => removeKalibrasiPhotoGroup(group.id)} 
-                  className="text-red-500 hover:bg-red-50 p-2 rounded-lg transition-colors flex items-center gap-1 self-end sm:self-center text-sm font-bold"
-                >
-                  <Trash2 className="w-4 h-4" /> <span className="sm:hidden">Hapus Grup</span>
-                </button>
-              )}
-            </div>
-
-            <PhotoUploader
-              photos={group.photos}
-              onUpload={(e) => handleKalibrasiPhotoUpload(group.id, e)}
-              onRemove={(pIndex) => removeKalibrasiPhoto(group.id, pIndex)}
-              onZoom={(pIndex, delta) => updateKalibrasiPhotoZoom(group.id, pIndex, delta)}
-              onDrop={(e, targetIndex) => handleKalibrasiPhotoDrop(e, group.id, targetIndex)}
-              onEdit={(pIndex, updatedPhoto) => {
-                setKalibrasiPhotoGroups(prev => prev.map(g => {
-                  if (g.id !== group.id) return g;
-                  const newPhotos = [...g.photos];
-                  newPhotos[pIndex] = updatedPhoto;
-                  return { ...g, photos: newPhotos };
-                }));
-              }}
-              listType={`kalibrasi-${group.id}`}
-              hideHeader={true}
-            />
-            
-            <LiveCollagePreview 
-              photos={group.photos} 
-              onCollageChange={(file, _url, annotation) => {
-                setKalibrasiPhotoGroups(prev => prev.map(g => g.id === group.id ? { ...g, autoCollageFile: file, collageAnnotation: annotation } : g));
-              }}
-            />
-          </div>
-        ))}
-
-        <button 
-          type="button" 
-          onClick={addKalibrasiPhotoGroup} 
-          className="w-full p-5 border-2 border-dashed border-blue-300 rounded-xl bg-blue-50 hover:bg-blue-100 transition-colors group flex flex-col items-center justify-center gap-1.5 text-center"
-        >
-          <div className="w-10 h-10 rounded-full bg-blue-100 group-hover:scale-110 transition-transform flex items-center justify-center text-blue-600 shadow-sm">
-            <Plus className="w-5 h-5" />
-          </div>
-          <span className="text-sm font-bold text-blue-700 block">Tambah Grup Kolase Baru</span>
-          <span className="text-xs text-blue-500 block">Klik untuk membuat grup kolase foto baru</span>
-        </button>
-      </div>
-    </div>
+  const renderAttachment = (entry: any, slot: KalibrasiAttachmentSlot) => (
+    <KalibrasiAttachment
+      key={slot.key}
+      entry={entry}
+      slot={slot}
+      state={attachments[slot.key]}
+      onUpload={(e) => handleAttachmentUpload(slot.key, e)}
+      onRemove={(pIndex) => removeAttachmentPhoto(slot.key, pIndex)}
+      onZoom={(pIndex, delta) => updateAttachmentZoom(slot.key, pIndex, delta)}
+      onDrop={(e, targetIndex) => handleAttachmentDrop(e, slot.key, targetIndex)}
+      onEdit={(pIndex, updatedPhoto) => updateAttachment(slot.key, a => {
+        const newPhotos = [...a.photos];
+        newPhotos[pIndex] = updatedPhoto;
+        return { ...a, photos: newPhotos };
+      })}
+      onCollageChange={(file, annotation) => {
+        // Kolase dibuat ulang setelah lampiran dibuang saat peralatan dilepas; jangan hidupkan lagi lampiran itu.
+        setAttachments(prev => (prev[slot.key] ? { ...prev, [slot.key]: { ...prev[slot.key], autoCollageFile: file, collageAnnotation: annotation } } : prev));
+      }}
+    />
   );
+
+  /** Lampiran untuk satu blok parameter: satu per peralatan, Access Control satu per lokasi yang dicentang. */
+  const renderAttachmentsFor = (entry: any, jenis: string) => {
+    const slots = kalibrasiAttachmentSlots(entry).filter(slot => slot.jenis === jenis);
+    if (jenis === 'Access Control' && slots.length === 0) {
+      return <p className="text-xs text-slate-500">Centang lokasi Access Control untuk menambah lampiran foto per lokasi.</p>;
+    }
+    return slots.map(slot => renderAttachment(entry, slot));
+  };
 
   const handleKalibrasiSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -416,45 +357,43 @@ export const TabKalibrasi: React.FC = () => {
       return;
     }
     
-    const customFilesArray: File[] = [];
-    const shareGroups: File[][] = [];
-    
-    // Process photos for each group
-    for (let i = 0; i < kalibrasiPhotoGroups.length; i++) {
-      const group: any = kalibrasiPhotoGroups[i];
-      const imagePhotos = group.photos.filter((p: any) => !p.file?.type?.startsWith('video/'));
-      const videoFiles = group.photos.filter((p: any) => p.file?.type?.startsWith('video/')).map((p: any) => p.file);
-      const groupStart = customFilesArray.length;
-
-      if (imagePhotos.length > 1) {
-        if (group.autoCollageFile) {
-          customFilesArray.push(group.autoCollageFile);
-        } else {
-          const collageResult = await processPhotosToCollage(imagePhotos, group.collageAnnotation);
-          if (collageResult && collageResult.file) {
-            customFilesArray.push(collageResult.file);
+    // Satu kiriman WA per lampiran (kolase, atau satu foto, ditambah video), urut per lokasi lalu per blok parameter.
+    const prepared: Array<{ entry: any; slot: KalibrasiAttachmentSlot; files: File[] }> = [];
+    for (const entry of kalibrasiEntries) {
+      for (const slot of kalibrasiAttachmentSlots(entry)) {
+        const att = attachments[slot.key];
+        if (!att || att.photos.length === 0) continue;
+        const imagePhotos = att.photos.filter((p: any) => !p.file?.type?.startsWith('video/'));
+        const videoFiles = att.photos.filter((p: any) => p.file?.type?.startsWith('video/')).map((p: any) => p.file);
+        const files: File[] = [];
+        if (imagePhotos.length > 1) {
+          if (att.autoCollageFile) {
+            files.push(att.autoCollageFile);
+          } else {
+            const collageResult = await processPhotosToCollage(imagePhotos, att.collageAnnotation);
+            if (collageResult && collageResult.file) files.push(collageResult.file);
           }
+        } else if (imagePhotos.length === 1 && imagePhotos[0]?.file) {
+          files.push(imagePhotos[0].file);
         }
-      } else if (imagePhotos.length === 1 && imagePhotos[0]?.file) {
-        customFilesArray.push(imagePhotos[0].file);
+        files.push(...videoFiles);
+        if (files.length > 0) prepared.push({ entry, slot, files });
       }
-      if (videoFiles.length > 0) {
-        customFilesArray.push(...videoFiles);
-      }
-      shareGroups.push(customFilesArray.slice(groupStart));
     }
+    const shareGroups: File[][] = prepared.map(p => p.files);
+    const imagesOf = (files: File[]) => files.filter(f => !f.type.startsWith('video/'));
 
     // Jalankan upload foto & simpan ke Supabase di background secara non-blocking
     // agar User Gesture browser tidak kedaluwarsa sehingga WhatsApp langsung terbuka dengan media
     (async () => {
-      const uploadedPhotoUrls: string[] = [];
-      const imageFiles = customFilesArray.filter(f => !f.type.startsWith('video/'));
-      if (imageFiles.length > 0) {
-        for (const file of imageFiles) {
+      // URL foto per entri: log tiap lokasi hanya memuat foto lampiran lokasi itu.
+      const urlsByEntry = new Map<unknown, string[]>();
+      for (const p of prepared) {
+        for (const file of imagesOf(p.files)) {
           try {
             const res = await uploadPhotoToCloudinary(file, undefined, { category: 'Kalibrasi' });
             if (res && res.status === 'success' && res.url) {
-              uploadedPhotoUrls.push(res.url);
+              urlsByEntry.set(p.entry.id, [...(urlsByEntry.get(p.entry.id) ?? []), res.url]);
             } else if (res && res.status === 'error') {
               console.error("Upload foto kalibrasi gagal:", res.message);
             }
@@ -489,21 +428,20 @@ export const TabKalibrasi: React.FC = () => {
             tindak_lanjut: 'Peralatan telah dikalibrasi & normal operasi',
             status: 'Normal Operasi',
             teknisi: '-',
-            foto_urls: uploadedPhotoUrls
+            foto_urls: urlsByEntry.get(entry.id) ?? []
           });
         }
       } catch (err) {
         console.error("Gagal menyimpan log kalibrasi ke Supabase:", err);
       }
 
-      // Foto kalibrasi -> foto Preventive MONTHLY untuk tiap aset yang dikalibrasi.
+      // Foto tiap lampiran -> foto Preventive MONTHLY hanya untuk aset peralatan (dan lokasi Access Control) lampiran itu.
       try {
         const res = await sendKalibrasiPhotosToPreventive({
-          entries: kalibrasiEntries,
+          jobs: prepared.map(p => ({ entry: p.entry, slot: p.slot, files: imagesOf(p.files) })),
           penempatan: useMasterDataStore.getState().penempatanData || [],
           tanggal: kalibrasiGlobal.tanggal,
           jam: kalibrasiGlobal.waktuSelesai || kalibrasiGlobal.waktuMulai,
-          files: imageFiles,
         });
         if (res.skipped) {
           if (res.assets.length > 0 || res.unmatched.length > 0) sayPet(`Foto kalibrasi tidak dikirim ke Preventive: ${res.skipped}`, 'warning');
@@ -771,9 +709,15 @@ export const TabKalibrasi: React.FC = () => {
                 index={index}
                 showErrors={showErrors}
                 handleKalibrasiEntryChange={handleKalibrasiEntryChange}
+                renderAttachment={(jenis) => renderAttachmentsFor(entry, jenis)}
               />
 
-              <KalibrasiPreventivePreview entry={entry} />
+              {/* Peralatan tanpa blok parameter tetap mendapat lampiran foto sendiri. */}
+              {entry.peralatan
+                .filter((jenis: string) => !(KALIBRASI_PARAM_ORDER as readonly string[]).includes(jenis))
+                .map((jenis: string) => (
+                  <div key={jenis}>{renderAttachmentsFor(entry, jenis)}</div>
+                ))}
 
             </div>
           );
@@ -791,8 +735,6 @@ export const TabKalibrasi: React.FC = () => {
         <span className="text-sm font-bold text-blue-700 block">Tambah Lokasi Kalibrasi Berikutnya</span>
         <span className="text-xs text-blue-500 block">Klik untuk menambahkan formulir kalibrasi peralatan di lokasi lain</span>
       </button>
-
-      {renderKalibrasiPhotoSection()}
 
       <div className="flex flex-col sm:flex-row gap-4 mt-8">
         <button

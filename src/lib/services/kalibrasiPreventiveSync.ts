@@ -1,5 +1,6 @@
 // src/lib/services/kalibrasiPreventiveSync.ts
-// Foto Kalibrasi -> foto Preventive MONTHLY untuk tiap aset yang dikalibrasi.
+// Foto Kalibrasi -> foto Preventive MONTHLY. Foto tiap lampiran (satu per peralatan; Access Control satu per lokasi)
+// hanya masuk ke aset peralatan dan lokasi lampiran itu (lihat kalibrasiAttachments.ts).
 // Setiap foto diunggah ulang lewat jalur Preventive biasa (usePreventiveStore.upload), jadi aturan, nama file,
 // batas foto per aset, status, dan tombol Retry di tab Preventive sama persis dengan unggahan manual.
 
@@ -9,6 +10,8 @@ import type { PreventiveAsset } from '../utils/preventiveGrouping';
 import { kalibrasiMonthlyKey, matchKalibrasiToPreventive } from '../utils/kalibrasiPreventiveMatch';
 import type { KalibrasiEntryLike, PenempatanLike, UnmatchedItem } from '../utils/kalibrasiPreventiveMatch';
 import { rowKey } from '../utils/preventiveStatus';
+import { planAttachmentUploads } from '../utils/kalibrasiAttachments';
+import type { AttachmentJob } from '../utils/kalibrasiAttachments';
 
 export interface KalibrasiPreventiveResult {
   /** Alasan tidak ada yang dikirim; null bila pengiriman dijalankan. */
@@ -21,12 +24,12 @@ export interface KalibrasiPreventiveResult {
 }
 
 interface SyncInput {
-  entries: readonly KalibrasiEntryLike[];
+  /** Lampiran foto per peralatan (Access Control: per lokasi) beserta berkas gambarnya. */
+  jobs: readonly AttachmentJob<Blob>[];
   penempatan: readonly PenempatanLike[];
   tanggal: string;
   /** Jam selesai kalibrasi (HH:MM, WIB); menentukan bulan Preventive yang dituju. */
   jam: string;
-  files: readonly Blob[];
 }
 
 /** Aset Preventive MONTHLY yang dikalibrasi menurut form (tanpa unggah); untuk pratinjau di form Kalibrasi. */
@@ -44,14 +47,16 @@ export async function sendKalibrasiPhotosToPreventive(input: SyncInput): Promise
     saved: 0,
     failed: 0,
   });
-  if (input.files.length === 0) return empty('Tidak ada foto kalibrasi.');
+  if (!input.jobs.some((j) => j.files.length > 0)) return empty('Tidak ada foto kalibrasi.');
 
   const store = usePreventiveStore.getState();
   await store.refresh({ reloadAssets: store.assets.length === 0 });
   const { keys, assets } = usePreventiveStore.getState();
   if (!keys) return empty('Data Preventive tidak dapat dimuat.');
 
-  const { assets: matched, unmatched } = previewKalibrasiPreventive(input.entries, assets, input.penempatan);
+  // Foto tiap lampiran hanya untuk aset peralatan (dan lokasi Access Control) lampiran itu.
+  const { uploads, unmatched } = planAttachmentUploads(input.jobs, countedAssetsForPeriod([...assets], 'MONTHLY'), input.penempatan);
+  const matched = uploads.map((u) => u.asset);
   if (matched.length === 0) return empty('Tidak ada aset Preventive yang cocok.', unmatched);
 
   // Server selalu mencatat ke periode yang sedang berjalan; kalibrasi bulan lalu tidak boleh masuk ke bulan ini.
@@ -68,13 +73,13 @@ export async function sendKalibrasiPhotosToPreventive(input: SyncInput): Promise
   // Antar aset berjalan bersamaan (store membatasi 2 unggahan sekaligus); foto untuk satu aset berurutan
   // karena store menolak unggahan kedua untuk baris yang sedang mengunggah.
   await Promise.all(
-    matched.map(async (asset) => {
+    uploads.map(async ({ asset, files }) => {
       const k = rowKey('MONTHLY', asset.equipmentNumber);
       const photoCount = () => {
         const s = usePreventiveStore.getState().saved[k];
         return s && s.periodKey === keys.MONTHLY ? s.photos.length : 0;
       };
-      for (const file of input.files) {
+      for (const file of files) {
         const before = photoCount();
         await usePreventiveStore.getState().upload('MONTHLY', asset, file);
         // Dihitung tersimpan hanya bila jumlah foto aset ini benar-benar bertambah (store bisa batal tanpa status).

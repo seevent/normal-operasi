@@ -11,6 +11,8 @@ interface KalibrasiParameterFieldsProps {
     index: number,
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => void;
+  /** Lampiran foto peralatan, digambar di akhir blok parameternya. */
+  renderAttachment?: (jenis: string) => React.ReactNode;
 }
 
 /**
@@ -23,6 +25,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
   index,
   showErrors,
   handleKalibrasiEntryChange,
+  renderAttachment,
 }) => (
   <>
               {/* Dynamic Configurations based on selected equipments */}
@@ -78,6 +81,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       </select>
                     </div>
                   </div>
+                  {renderAttachment?.('Extension Conveyor')}
                 </div>
               )}
 
@@ -146,6 +150,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       <AlertCircle className="w-3.5 h-3.5" /> Seluruh parameter X-Ray wajib diisi!
                     </p>
                   )}
+                  {renderAttachment?.('X-Ray')}
                 </div>
               )}
 
@@ -226,6 +231,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       <AlertCircle className="w-3.5 h-3.5" /> Seluruh parameter WTMD wajib diisi!
                     </p>
                   )}
+                  {renderAttachment?.('WTMD')}
                 </div>
               )}
 
@@ -243,6 +249,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       ))}
                     </select>
                   </div>
+                  {renderAttachment?.('HHMD')}
                 </div>
               )}
 
@@ -286,6 +293,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       </select>
                     </div>
                   </div>
+                  {renderAttachment?.('Body Scanner')}
                 </div>
               )}
 
@@ -323,6 +331,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       </select>
                     </div>
                   </div>
+                  {renderAttachment?.('ETD')}
                 </div>
               )}
 
@@ -377,6 +386,7 @@ export const KalibrasiParameterFields: React.FC<KalibrasiParameterFieldsProps> =
                       </p>
                     )}
                   </div>
+                  {renderAttachment?.('Access Control')}
                 </div>
               )}
   </>
