@@ -2,8 +2,68 @@
 
 Status: **usulan, belum diimplementasikan.** Tidak ada kode aplikasi atau skema database yang diubah.
 Screenshot mockup: `assets/2026-12-10-tab-generator/` (sumber HTML: `mockup-src/gen.mjs`).
-Screenshot di folder itu sudah versi **v4** (18 layar). Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
+Screenshot di folder itu sudah versi **v5** (20 layar). Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator, S/N tabung, dan kode sumber adalah contoh** (belum ada datanya di database).
 
+
+## Revisi v5 (permintaan pengguna, 10 Des 2026) — berlaku di atas v4, v3, v2, v1
+
+Permintaan pengguna:
+1. Tab Generator: **filter dan informasi kepemilikan** tiap unit (API atau lainnya).
+2. **Kode Sumber** per unit X-Ray = tanda unit sudah didaftarkan ke Bapeten. **1 kode sumber untuk 1 unit X-Ray.**
+3. **S/N tabung** untuk tiap generator, **tidak wajib**.
+
+### Fakta yang dicek untuk v5
+
+| Fakta | Sumber |
+|---|---|
+| Kolom `unit_peralatan`: id, id_tipe, serial_number, no_sertifikasi, tahun_instalasi, **milik**, status, catatan, foto_url, created_at, updated_at, ampere. **Belum ada kolom kode sumber atau tabung.** | `information_schema.columns`, Supabase |
+| Unit X-Ray yang terpasang (jenis `X-Ray`): **42 milik API**, **6 milik Bea Cukai**. Keenam unit Bea Cukai semua tipe X-Ray Smith Heimann HS 100100T-2is, **S/N unit kosong**, `no_sertifikasi` kosong, lokasi X-Ray Conveyor Belt 11–14, Redline Arrival F 2, Redline Arrival Umrah 1. | query `penempatan_peralatan` ⨝ `unit_peralatan`, 10 Des 2026 |
+| Koreksi angka ringkasan sebelumnya: unit X-Ray tanpa S/N saat ini **6** (semua Bea Cukai), bukan 7. | query yang sama |
+| Pilihan kepemilikan di aplikasi: `API`, `Bea Cukai`, `Sewa`, `Lainnya` (teks bebas). Nilai kosong ditampilkan sebagai "API". | `UnitPeralatanManager.tsx` baris 42–47, 106, 550; `AssetManager.tsx` baris 11 |
+| Ke-42 unit API punya `no_sertifikasi` berisi pola seperti `S/XR-C.B022/DKP/V/2015`. Placeholder form-nya "Contoh: SERT/DGCA/2026/019". | Supabase; `UnitPeralatanManager.tsx` |
+| **Saya tidak tahu** apakah `no_sertifikasi` sama dengan kode sumber Bapeten. Placeholder "DGCA" dan teks "DKP" menunjukkan sertifikat penerbangan, tetapi itu dugaan saya, bukan fakta yang sudah dicek. Karena itu desain ini memakai **kolom baru**, dan `no_sertifikasi` tidak diubah. | — |
+| **Saya tidak tahu** format resmi kode sumber Bapeten. Nilai di mockup (`KS-0001`, dst.) dan S/N tabung (`TB-23-0412`, dst.) adalah contoh. | — |
+
+### Kepemilikan (layar 1, 2)
+- Tiap kartu unit menampilkan lencana Milik di sebelah lokasi (API biru; lainnya kuning).
+- Baris filter **Milik**: Semua (48) · API (42) · Bea Cukai (6). Filter ini bergabung dengan pencarian dan filter Semua/Belum tercatat/Diganti 30 hari. Export mengikuti filter Milik.
+- *Keputusan saya*: pilihan filter diambil dari nilai yang benar-benar ada pada unit X-Ray; Sewa dan Lainnya baru muncul bila ada unit X-Ray dengan nilai itu. Nilai kosong dihitung sebagai API (sama dengan tampilan aplikasi sekarang).
+- Unit tanpa S/N ditulis "S/N Unit X-Ray: belum ada" (layar 2).
+
+### Kode Sumber Bapeten (layar 1, 2, 17, 18, 19)
+- Kolom baru `unit_peralatan.kode_sumber text null`.
+- **1 kode sumber = 1 unit** dijaga database: `create unique index … on unit_peralatan (upper(btrim(kode_sumber))) where kode_sumber is not null`. Saat dobel, form menampilkan unit mana yang sudah memakai kode itu (layar 19).
+- **Tidak wajib**, karena belum ada datanya; unit tanpa kode tampil "belum diisi".
+- Diisi atau diubah **hanya di tab Data › Unit Peralatan** (wajib login), dan field-nya hanya tampil bila Jenis = X-Ray. Tidak dari Perbaikan atau Kegiatan.
+- Ditampilkan di: kartu unit tab Generator, Data › Penempatan Mesin, Data › Unit Peralatan, export (kolom Kode Sumber). Pencarian tab Generator dan Penempatan juga mencocokkan kode sumber.
+- *Keputusan saya, perlu konfirmasi*: kode sumber **tidak** ikut di pesan WA; huruf besar/kecil dianggap sama saat cek unik.
+- Catatan izin: `unit_peralatan` saat ini bisa ditulis anon (fakta v1). Sesuai keputusan v3, izin itu belum diperbaiki, jadi kolom baru ini ikut punya izin yang sama.
+
+### S/N tabung (layar 1, 3, 6, 7, 9, 20)
+- Kolom baru `generator_unit.sn_tabung text null`. Satu nilai per generator (per baris pemasangan).
+- Field **"S/N tabung (Opsional)"** di bawah S/N generator baru, di setiap blok generator (Perbaikan dan Kegiatan), dan di form isi data awal admin. Tidak ada validasi wajib.
+- Tampil di kartu generator tab Generator ("S/N tabung: —" bila kosong), riwayat, dan export (kolom S/N Tabung).
+- Pesan WA: hanya bila diisi, sebagai ", tabung TB-23-0412" setelah S/N baru (layar 9). *Keputusan saya, perlu konfirmasi* (alasan sama: format WA di-parse sistem rekap).
+- Data › Penempatan / Unit Peralatan tetap hanya S/N generator (sesuai permintaan awal "SN-nya saja"); S/N tabung tidak ditambahkan di sana. *Keputusan saya.*
+- Fungsi `ganti_generator`: item `p_items` bertambah `sn_tabung` (opsional).
+
+### Export (layar 6, 7)
+Kolom menjadi: No · Lokasi · Tipe X-Ray · S/N Unit · **Milik** · **Kode Sumber** · Posisi · S/N Generator · **S/N Tabung** · Foto · Dipasang · Sumber · Catatan.
+
+### Daftar screenshot v5
+1 tab Generator (Milik, kode sumber, S/N tabung) · 2 filter Milik = Bea Cukai · 3 riwayat (S/N tabung) · 4 riwayat dipindah · 5 dialog export · 6 Excel · 7 PDF · 8 Perbaikan switch mati · 9 Perbaikan ganti 2 generator (+S/N tabung) · 10 wajib diisi · 11 bukan X-Ray · 12 peringatan teks · 13 pasang kembali · 14 S/N dipindah · 15 Kegiatan switch mati · 16 Kegiatan ganti generator · 17 Data › Penempatan Mesin (+kode sumber) · 18 Data › Unit Peralatan (+kepemilikan, kode sumber) · 19 Data › edit unit: field Kode Sumber + galat dobel · 20 isi data awal admin (+S/N tabung).
+
+Nama berkas layar di bagian v4 ke bawah sudah tidak berlaku.
+
+### Yang belum diputuskan (v5)
+- Apakah `no_sertifikasi` yang ada sebenarnya sudah kode sumber Bapeten? Bila ya, kolom baru tidak perlu.
+- Format kode sumber Bapeten (untuk validasi pola, bila diinginkan).
+- Unit Bea Cukai: apakah kode sumbernya juga dicatat di aplikasi ini?
+- Kode sumber dan S/N tabung di pesan WA: ya/tidak.
+
+---
+
+# Revisi v4
 
 ## Revisi v4 (keputusan pengguna, 10 Des 2026) — berlaku di atas v3, v2, v1
 
