@@ -64,6 +64,7 @@ Nama berkas layar di bagian v4 ke bawah sudah tidak berlaku.
 2. Kode sumber unit **Bea Cukai juga dicatat**.
 3. Kode sumber dan S/N tabung **tidak masuk pesan WA**.
 4. Kode sumber **tidak wajib** diisi.
+5. **Warna logo tab Generator lebih ke arah coklat.** Gradien ikon diganti dari `from-orange-400 via-orange-500 to-red-600` menjadi `from-amber-600 via-amber-800 to-amber-950` (palet bawaan Tailwind; Tailwind tidak punya palet bernama "brown"). Dipakai di ikon tab, ikon header, ikon judul "Generator X-Ray", dan ikon switch "Ganti Generator". Fakta: tab Initial Report sudah memakai gradien oranye `from-amber-400 via-orange-500 to-orange-600` (`App.tsx` baris 69), jadi warna coklat juga membuat ikon Generator lebih mudah dibedakan. *Keputusan saya*: `shadowColor` tab = `#78350f` (amber-900); aksen oranye lain (lencana "Baru diganti", garis form) tetap.
 
 ---
 

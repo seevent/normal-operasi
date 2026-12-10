@@ -60,7 +60,7 @@ const mockBanner = `<div class="bg-amber-300 text-amber-950 text-[11px] font-bol
 const tabsPage2 = [
   ['Report', 'report', 'from-blue-500 via-blue-600 to-indigo-700'],
   ['TIP', 'tri', 'from-amber-400 via-yellow-500 to-amber-600'],
-  ['Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', true],
+  ['Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', true],
   ['Data', 'db', 'from-fuchsia-400 via-purple-500 to-indigo-600'],
 ];
 const chrome = (label, iconName, grad, body, { wide = false, showTabs = true, activeTab = 'Generator' } = {}) => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../out.css"></head>
@@ -136,10 +136,10 @@ const milikFilter = (active) => `<div class="flex items-center gap-2 overflow-x-
     <p class="text-[11px] text-slate-500">Pilihan Milik diambil dari nilai yang ada di data unit (Sewa/Lainnya muncul bila ada unit X-Ray dengan nilai itu).</p>`;
 
 // ---------- Layar 1: Tab Generator ----------
-const s1 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+const s1 = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', `
 <div class="p-3 sm:p-6 space-y-4">
   <div class="flex items-start justify-between border-b pb-3">
-    <div><h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">${ic('zap', 'w-5 h-5 text-orange-500')} Generator X-Ray</h2>
+    <div><h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">${ic('zap', 'w-5 h-5 text-amber-800')} Generator X-Ray</h2>
     <p class="text-xs text-slate-500 mt-0.5">S/N &amp; foto generator per unit X-Ray. Diperbarui otomatis dari laporan Perbaikan / Kegiatan yang mengganti generator.</p></div>
   </div>
   <div class="flex gap-2">
@@ -172,7 +172,7 @@ const s1 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600
 </div>`);
 
 // ---------- Layar 2: Riwayat + pratinjau foto ----------
-const s2 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+const s2 = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', `
 <div class="relative">
 <div class="p-3 space-y-3 opacity-40">${groupHeader('PSCP E', 5, 5, 10, true)}${unitCard(pscpE[1])}</div>
 <div class="absolute inset-0 bg-slate-900/50"></div>
@@ -270,7 +270,7 @@ const toggle = (on) => `<span class="relative inline-flex h-7 w-12 shrink-0 roun
 
 const switchCard = (on, note = '') => `
   <div class="rounded-2xl border-2 ${on ? 'border-orange-300 rounded-b-none border-b-0' : 'border-slate-200'} bg-white px-4 py-3 flex items-center gap-3">
-    <div class="w-10 h-10 rounded-xl flex items-center justify-center ${on ? 'bg-gradient-to-b from-orange-400 to-red-600 text-white' : 'bg-slate-100 text-slate-500'}">${ic('zap', 'w-5 h-5')}</div>
+    <div class="w-10 h-10 rounded-xl flex items-center justify-center ${on ? 'bg-gradient-to-b from-amber-600 via-amber-800 to-amber-950 text-white' : 'bg-slate-100 text-slate-500'}">${ic('zap', 'w-5 h-5')}</div>
     <div class="flex-1 min-w-0"><p class="font-bold text-slate-800">Ganti Generator</p><p class="text-xs text-slate-500">${on ? 'Aktif · isi data generator baru di bawah' : 'Nyalakan bila ada generator X-Ray yang diganti'}</p></div>
     ${toggle(on)}
   </div>${note}`;
@@ -363,7 +363,7 @@ const s15 = pb(perbaikanTopE4 + switchCard(true) +
   genForm({ unit: ['PSCP E 4', '6191711'], blocks: [['Vertikal', 'belum tercatat', { sn: 'V-2004-0088', photoOk: true, moved: '<span class="font-mono">PSCP E 3</span> · Vertikal (unit S/N 61208N33)' }]] }) + share('Perbaikan', waP15));
 
 // Riwayat unit asal setelah generator dipindah
-const s16 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+const s16 = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', `
 <div class="relative">
 <div class="p-3 space-y-3 opacity-40">${groupHeader('PSCP E', 5, 5, 10, true)}${unitCard(pscpE[2])}</div>
 <div class="absolute inset-0 bg-slate-900/50"></div>
@@ -499,7 +499,7 @@ ${unitBox('X-Ray Rapiscan 620DV', '61208N33', 'PSCP E 3', 'V-2004-0088', '', 'KS
 </div></div></div></div>`, { wide: true, showTabs: false });
 
 // ---------- Layar 7: Isi data awal (admin login) ----------
-const s7 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+const s7 = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', `
 <div class="relative">
 <div class="p-3 space-y-3 opacity-40">${groupHeader('PSCP E', 5, 5, 10, true)}${unitCard(pscpE[3])}</div>
 <div class="absolute inset-0 bg-slate-900/50"></div>
@@ -522,7 +522,7 @@ const s7 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600
 
 // ---------- Filter Milik = Bea Cukai (fakta DB: 6 unit X-Ray Bea Cukai, semua X-Ray Smith Heimann HS 100100T-2is, S/N unit kosong) ----------
 const bcUnits = ['11', '12', '13', '14'].map((t) => ({ lok: 'X-Ray Conveyor Belt', titik: t, tipe: 'X-Ray Smith Heimann HS 100100T-2is', sn: '', milik: 'Bea Cukai', ks: '', slots: [['Vertikal', null], ['Horizontal', null]] }));
-const sBC = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', `
+const sBC = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', `
 <div class="p-3 sm:p-6 space-y-4">
   <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
     <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search')}</span><input class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base bg-white" placeholder="Cari S/N unit, S/N generator, kode sumber, lokasi…"></div>
@@ -605,7 +605,7 @@ const exportDialog = `
 </div>
 <div class="h-[120px]"></div>
 </div>`;
-const s17 = chrome('Generator', 'zap', 'from-orange-400 via-orange-500 to-red-600', exportDialog);
+const s17 = chrome('Generator', 'zap', 'from-amber-600 via-amber-800 to-amber-950', exportDialog);
 
 const cell = (v, i) => i === 9
   ? `<td class="border border-slate-300 p-1 w-[64px]">${v ? photo('', 'w-14 h-14', '#334155') : ''}</td>`
