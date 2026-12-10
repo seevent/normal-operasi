@@ -2,7 +2,54 @@
 
 Status: **usulan, belum diimplementasikan.** Tidak ada kode aplikasi atau skema database yang diubah.
 Screenshot mockup: `assets/2026-12-10-tab-generator/` (sumber HTML: `mockup-src/gen.mjs`).
-Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
+Screenshot di folder itu sudah versi v2. Pada mockup, **S/N unit X-Ray, lokasi, dan titik adalah data asli** dari database; **S/N dan foto generator adalah contoh** (belum ada data generator di database).
+
+
+## Revisi v2 (arahan pengguna, 10 Des 2026) — menggantikan bagian yang bertentangan di bawah
+
+Keputusan pengguna:
+1. **Tabel terpisah** (`generator_unit`) dipakai.
+2. Label posisi: **Vertikal / Horizontal**.
+3. Penulisan lokasi di fitur ini: **"PSCP E No. 2"**; nama peralatan ditulis lengkap: **"X-Ray Rapiscan 620DV"**.
+4. Di tab Perbaikan ada **switch "Ganti Generator"** yang **hanya muncul bila Pilihan Peralatan berjenis X-Ray**. Form Penggantian Generator **hanya muncul bila peralatan X-Ray dan switch menyala** (menggantikan tombol Ya/Tidak di v1).
+5. Form dapat **mengganti 2 generator sekaligus** (Vertikal dan Horizontal dicentang bersamaan; tiap generator punya S/N baru, foto, kondisi lama sendiri).
+6. **Ikon generator = lambang radioaktif** (ikon `Radiation` lucide, tersedia di `lucide-react` 0.576.0 yang dipakai proyek; dicek dari paket `lucide-static@0.576.0` berkas `icons/radiation.svg`), menggantikan ikon petir.
+7. Masih tahap screenshot; belum implementasi.
+
+### Fakta tambahan yang dicek
+
+| Fakta | Sumber |
+|---|---|
+| Standar penulisan lokasi aplikasi saat ini **tanpa "No."** ("PSCP E 2"); `normalizeLokasi` bahkan mengubah "PSCP E No.2" menjadi "PSCP E 2". Format "PSCP E No. 2" dari pengguna **bertentangan** dengan standar ini. Di mockup, "No." hanya dipakai pada teks baru fitur generator; teks laporan/WA dan form lokasi Perbaikan tidak diubah. | `src/lib/utils/lokasiFormat.ts` baris 1–30 |
+| Ada jenis peralatan **"Mirroring X-Ray"** terpisah dari "X-Ray". Pengecekan "peralatan X-Ray" untuk switch harus memakai **jenis = `X-Ray`** dari master data, bukan teks nama yang mengandung "X-Ray". | `jenis_peralatan` ⨝ `tipe_peralatan` |
+| 7 tipe berjenis X-Ray: Nuctech CX100100D, Nuctech CX6040D, Rapiscan 620DV, Rapiscan 628DV, Rapiscan Orion 920DX, Smith Heimann HS 100100T-2is, Smith Heimann HS 6040T-2is (semua diawali "X-Ray "). | idem |
+| Kartu "Daftar Mesin Terpasang" yang sudah ada menulis "Titik: 2" dan badge lokasi terpisah. Mockup layar 8 **tidak mengubah** bagian itu (hanya menambah baris generator). | `AssetManager.tsx` baris 566–596 |
+
+### Perilaku tab Perbaikan (v2)
+
+| Kondisi | Yang tampil | Layar |
+|---|---|---|
+| Peralatan bukan X-Ray (mis. WTMD CEIA HI-PE/PZ Multizone) | Tidak ada switch, tidak ada form | `6-perbaikan-bukan-xray.png` |
+| Peralatan X-Ray, switch mati | Kartu switch "Ganti Generator" saja | `3-perbaikan-xray-switch-mati.png` |
+| Peralatan X-Ray, switch menyala | Form: unit X-Ray (otomatis dari peralatan + lokasi), centang Vertikal/Horizontal (boleh keduanya), satu blok per generator: S/N baru*, foto baru*, kondisi lama | `4-perbaikan-ganti-2-generator.png` |
+| Switch menyala, data belum lengkap | Bagikan ditolak, pesan merah per generator | `5-perbaikan-wajib-diisi.png` |
+| Switch mati tetapi Tindak Lanjut menyebut "penggantian generator" | Peringatan kuning; Bagikan meminta konfirmasi "generator tidak diganti" | `7-perbaikan-peringatan-teks.png` |
+| Peralatan diganti dari X-Ray ke non-X-Ray | Switch & form hilang dan isinya dikosongkan *(usulan saya)* | — |
+
+Fungsi server menerima daftar generator dalam satu panggilan: `ganti_generator(p_unit, p_items jsonb /* [{posisi, sn, foto_url, kondisi_lama}] */, p_id_laporan, p_teknisi)`, satu transaksi, sehingga 2 generator tersimpan bersama atau tidak sama sekali.
+
+### Daftar screenshot v2
+1 tab Generator · 2 riwayat · 3 X-Ray switch mati · 4 ganti 2 generator · 5 wajib diisi · 6 bukan X-Ray · 7 peringatan teks · 8 Data › Penempatan Mesin · 9 Data › Unit Peralatan · 10 isi data awal (admin).
+
+### Keputusan yang masih milik pengguna (v2)
+- Format **"No."**: hanya di fitur generator (seperti mockup), atau ubah standar lokasi seluruh aplikasi (berdampak ke teks laporan WA yang di-parse sistem rekap)?
+- Penggantian saat status "On Progress", baris generator di pesan WA, dan perbaikan izin tulis `unit_peralatan` — belum dijawab (lihat bagian akhir v1).
+
+---
+
+# Desain v1 (10 Des 2026)
+
+> Nama berkas screenshot yang disebut di bagian v1 ini adalah versi lama dan sudah diganti oleh screenshot v2 (lihat "Daftar screenshot v2"). Bagian v1 yang bertentangan dengan v2 tidak berlaku.
 
 ## Permintaan pengguna
 
