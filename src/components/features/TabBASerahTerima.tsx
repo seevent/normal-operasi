@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, User, FileCheck, Share2, CheckCircle, FileText, Plus, Trash2, ArrowLeftRight, Download } from 'lucide-react';
+import { Calendar, Clock, User, FileCheck, Share2, CheckCircle, FileText, Plus, Trash2, ArrowLeftRight, Download, PenLine, List } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { PhotoUploader } from '../shared/PhotoUploader';
@@ -43,6 +43,9 @@ const formatDateIndo = (d: string): string => {
 /** BA Serah Terima adalah dokumen resmi, jadi memakai nama lengkap, bukan nama ringkas laporan harian. */
 const personelFullName = (p: { name: string; fullName?: string }): string => p.fullName || p.name;
 
+/** Jabatan & unit bawaan pihak SSES T2 (dipakai juga saat nama diisi manual). */
+const SSES_T2 = 'T2 - Safety & Security Electronic Services';
+
 export const TabBASerahTerima: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
   const { dataApiT2, dataOmIasT2 } = useMasterDataStore();
@@ -69,6 +72,8 @@ export const TabBASerahTerima: React.FC = () => {
 
   const [dinasPersonelList, setDinasPersonelList] = useState<any[]>([]);
   const [showErrors, setShowErrors] = useState(false);
+  // Pihak SSES T2 bisa diisi manual (personel di luar daftar berdinas); jabatan & unit lalu bisa diedit.
+  const [manualPihak, setManualPihak] = useState({ penyerah: false, penerima: false });
   const [activeShiftLabel, setActiveShiftLabel] = useState<string>('');
   const [shiftOverlap, setShiftOverlap] = useState<boolean>(false);
 
@@ -151,6 +156,7 @@ export const TabBASerahTerima: React.FC = () => {
   };
 
   const handleJenisToggle = (jenis: 'masuk' | 'keluar') => {
+    setManualPihak({ penyerah: false, penerima: false });
     setBaData(prev => ({
       ...prev,
       jenisTransaksi: jenis,
@@ -161,6 +167,14 @@ export const TabBASerahTerima: React.FC = () => {
       penerimaJabatan: jenis === 'masuk' ? 'T2 - Safety & Security Electronic Services' : '',
       penerimaInstansi: jenis === 'masuk' ? 'T2 - Safety & Security Electronic Services' : ''
     }));
+  };
+
+  /** Ganti nama pihak SSES T2 antara dropdown personel berdinas dan isian manual; nama dikosongkan, jabatan & unit kembali bawaan. */
+  const setPihakManual = (isPenyerah: boolean, manual: boolean) => {
+    setManualPihak(prev => ({ ...prev, [isPenyerah ? 'penyerah' : 'penerima']: manual }));
+    setBaData(prev => isPenyerah
+      ? { ...prev, penyerahNama: '', penyerahJabatan: SSES_T2, penyerahInstansi: SSES_T2 }
+      : { ...prev, penerimaNama: '', penerimaJabatan: SSES_T2, penerimaInstansi: SSES_T2 });
   };
 
   const handleSelectSsesPersonel = (name: string, isPenyerah: boolean) => {
@@ -292,6 +306,9 @@ export const TabBASerahTerima: React.FC = () => {
   const payloadData = { ...baData, items: items.filter(it => it.nama.trim() !== '') };
   const isPenyerahSses = baData.jenisTransaksi === 'keluar';
   const isPenerimaSses = baData.jenisTransaksi === 'masuk';
+  /** Pihak SSES T2 yang namanya dipilih dari daftar berdinas (jabatan & unit terkunci). */
+  const isPenyerahDariDaftar = isPenyerahSses && !manualPihak.penyerah;
+  const isPenerimaDariDaftar = isPenerimaSses && !manualPihak.penerima;
 
   const missingKeys = new Set(validateBASerahTerima(baData, items).map(m => m.key));
   const hasError = (key: string) => showErrors && missingKeys.has(key);
@@ -398,9 +415,9 @@ export const TabBASerahTerima: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Nama Penyerah {isPenyerahSses && (activeShiftLabel ? `(${activeShiftLabel})` : '(Berdinas)')}
+                Nama Penyerah {isPenyerahDariDaftar && (activeShiftLabel ? `(${activeShiftLabel})` : '(Berdinas)')}
               </label>
-              {isPenyerahSses ? (
+              {isPenyerahDariDaftar ? (
                 <select
                   required
                   data-field="penyerahNama"
@@ -419,12 +436,24 @@ export const TabBASerahTerima: React.FC = () => {
                 <input
                   type="text"
                   name="penyerahNama"
+                  data-field="penyerahNama"
                   required
                   value={baData.penyerahNama}
                   onChange={handleChange}
                   placeholder="Ketik nama lengkap penyerah..."
                   className={`w-full px-3 py-2 bg-white border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium ${hasError('penyerahNama') ? FIELD_ERROR_CLASS : 'border-slate-300'}`}
                 />
+              )}
+              {isPenyerahSses && (
+                <button
+                  type="button"
+                  onClick={() => setPihakManual(true, isPenyerahDariDaftar)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900"
+                >
+                  {isPenyerahDariDaftar
+                    ? <><PenLine className="w-3.5 h-3.5" /> Isi Personel Manual</>
+                    : <><List className="w-3.5 h-3.5" /> Pilih dari Personel Berdinas</>}
+                </button>
               )}
               <FieldError show={hasError('penyerahNama')} message="Nama penyerah wajib diisi!" />
             </div>
@@ -434,12 +463,12 @@ export const TabBASerahTerima: React.FC = () => {
               <input
                 type="text"
                 name="penyerahJabatan"
-                readOnly={isPenyerahSses}
+                readOnly={isPenyerahDariDaftar}
                 value={baData.penyerahJabatan}
                 onChange={handleChange}
                 placeholder="Contoh: Teknisi / Vendor / Staff"
                 className={`w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none font-medium ${
-                  isPenyerahSses ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-blue-500'
+                  isPenyerahDariDaftar ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-blue-500'
                 }`}
               />
             </div>
@@ -451,12 +480,12 @@ export const TabBASerahTerima: React.FC = () => {
               <input
                 type="text"
                 name="penyerahInstansi"
-                readOnly={isPenyerahSses}
+                readOnly={isPenyerahDariDaftar}
                 value={baData.penyerahInstansi}
                 onChange={handleChange}
                 placeholder={isPenyerahSses ? 'T2 - Safety & Security Electronic Services' : 'Default kosong (bebas diisi nama unit/PT...)'}
                 className={`w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none font-medium ${
-                  isPenyerahSses ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-blue-500'
+                  isPenyerahDariDaftar ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-blue-500'
                 }`}
               />
             </div>
@@ -481,9 +510,9 @@ export const TabBASerahTerima: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Nama Penerima {isPenerimaSses && (activeShiftLabel ? `(${activeShiftLabel})` : '(Berdinas)')}
+                Nama Penerima {isPenerimaDariDaftar && (activeShiftLabel ? `(${activeShiftLabel})` : '(Berdinas)')}
               </label>
-              {isPenerimaSses ? (
+              {isPenerimaDariDaftar ? (
                 <select
                   required
                   data-field="penerimaNama"
@@ -502,12 +531,24 @@ export const TabBASerahTerima: React.FC = () => {
                 <input
                   type="text"
                   name="penerimaNama"
+                  data-field="penerimaNama"
                   required
                   value={baData.penerimaNama}
                   onChange={handleChange}
                   placeholder="Ketik nama lengkap penerima..."
                   className={`w-full px-3 py-2 bg-white border rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-medium ${hasError('penerimaNama') ? FIELD_ERROR_CLASS : 'border-slate-300'}`}
                 />
+              )}
+              {isPenerimaSses && (
+                <button
+                  type="button"
+                  onClick={() => setPihakManual(false, isPenerimaDariDaftar)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                >
+                  {isPenerimaDariDaftar
+                    ? <><PenLine className="w-3.5 h-3.5" /> Isi Personel Manual</>
+                    : <><List className="w-3.5 h-3.5" /> Pilih dari Personel Berdinas</>}
+                </button>
               )}
               <FieldError show={hasError('penerimaNama')} message="Nama penerima wajib diisi!" />
             </div>
@@ -517,12 +558,12 @@ export const TabBASerahTerima: React.FC = () => {
               <input
                 type="text"
                 name="penerimaJabatan"
-                readOnly={isPenerimaSses}
+                readOnly={isPenerimaDariDaftar}
                 value={baData.penerimaJabatan}
                 onChange={handleChange}
                 placeholder="Contoh: Teknisi / Vendor / Staff"
                 className={`w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none font-medium ${
-                  isPenerimaSses ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-emerald-500'
+                  isPenerimaDariDaftar ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-emerald-500'
                 }`}
               />
             </div>
@@ -534,12 +575,12 @@ export const TabBASerahTerima: React.FC = () => {
               <input
                 type="text"
                 name="penerimaInstansi"
-                readOnly={isPenerimaSses}
+                readOnly={isPenerimaDariDaftar}
                 value={baData.penerimaInstansi}
                 onChange={handleChange}
                 placeholder={isPenerimaSses ? 'T2 - Safety & Security Electronic Services' : 'Default kosong (bebas diisi nama unit/PT...)'}
                 className={`w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none font-medium ${
-                  isPenerimaSses ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-emerald-500'
+                  isPenerimaDariDaftar ? 'bg-slate-100 text-slate-700 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-emerald-500'
                 }`}
               />
             </div>
