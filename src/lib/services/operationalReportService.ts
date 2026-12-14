@@ -3,6 +3,7 @@
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../supabaseClient.ts';
 import { newestSummaryRow, type SummaryRow } from '../utils/serviceabilityEdit.ts';
 import { formatNamaPersonel, toTitleCase } from '../data/masterData.ts';
+import { isTidakHadir } from '../data/kehadiranStatus.ts';
 import { sayPet } from '../../store/useAppStore.ts';
 import { assignReportShift, shiftDateString } from '../utils/shiftAssignment.ts';
 
@@ -275,8 +276,8 @@ export const fetchOnDutyPersonnel = async (
     return data
       .filter((d: any) => {
         const s = (d.shift || '').toUpperCase();
-        const status = (d.status_kehadiran || '').toLowerCase();
-        return s === queryShift && status !== 'sakit' && status !== 'cuti' && status !== 'libur';
+        // Izin/Sakit/Cuti/Off/Libur tidak bertugas, jadi tidak muncul di Initial Report, Perbaikan, dan BA Serah Terima.
+        return s === queryShift && !isTidakHadir(d.status_kehadiran);
       })
       .map((d: any) => ({
         id: String(d.id),
