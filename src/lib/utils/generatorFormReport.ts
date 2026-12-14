@@ -9,5 +9,5 @@ export const reportGeneratorErrors = (errors: string[], fieldKey = 'generator'):
   if (!errors.length) return;
   const extra = errors.length > 1 ? ` (+${errors.length - 1} lainnya)` : '';
   sayPet(`Data generator belum lengkap: ${errors[0]}${extra}`, 'warning');
-  focusFirstMissing([{ key: fieldKey, label: 'Ganti Generator' }]);
+  focusFirstMissing([{ key: fieldKey, label: 'Ganti/Pasang Generator' }]);
 };

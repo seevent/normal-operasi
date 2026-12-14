@@ -450,7 +450,7 @@ export const TabPerbaikan: React.FC = () => {
     }
     if (perluKonfirmasiGenerator && !generatorTidakDiganti) {
       setShowErrors(true);
-      reportGeneratorErrors(['Tindak lanjut menyebut penggantian generator. Nyalakan switch Ganti Generator, atau centang "Generator tidak diganti".'], 'generator-konfirmasi');
+      reportGeneratorErrors(['Tindak lanjut menyebut penggantian generator. Nyalakan switch Ganti/Pasang Generator, atau centang "Generator tidak diganti".'], 'generator-konfirmasi');
       return;
     }
     const generatorSnap = isXRayPeralatan ? gen.snapshot() : null;
@@ -956,7 +956,7 @@ export const TabPerbaikan: React.FC = () => {
               <div data-field="generator-konfirmasi" className={`mt-2 p-3 rounded-lg border text-amber-900 text-xs font-semibold flex gap-2 ${showErrors && !generatorTidakDiganti ? 'bg-amber-100 border-rose-400 ring-2 ring-rose-200' : 'bg-amber-100 border-amber-300'}`}>
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <div className="space-y-2">
-                  <p>Tindak lanjut menyebut <b>"penggantian generator"</b>, tetapi switch Ganti Generator mati. Nyalakan untuk mencatat S/N &amp; foto, atau centang di bawah bila generator memang tidak diganti.</p>
+                  <p>Tindak lanjut menyebut <b>"penggantian generator"</b>, tetapi switch Ganti/Pasang Generator mati. Nyalakan untuk mencatat S/N &amp; foto, atau centang di bawah bila generator memang tidak diganti.</p>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input type="checkbox" checked={generatorTidakDiganti} onChange={e => setGeneratorTidakDiganti(e.target.checked)} className="w-4 h-4 rounded border-amber-400 text-amber-700 focus:ring-amber-500" />
                     Generator tidak diganti

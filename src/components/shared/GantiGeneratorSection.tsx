@@ -192,14 +192,14 @@ export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHi
           <Radiation className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-slate-800">Ganti Generator</p>
+          <p className="font-bold text-slate-800">Ganti/Pasang Generator</p>
           <p className="text-xs text-slate-500">{on ? 'Aktif · isi data generator baru di bawah' : 'Nyalakan bila ada generator X-Ray yang diganti'}</p>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={on}
-          aria-label="Ganti Generator"
+          aria-label="Ganti/Pasang Generator"
           onClick={() => g.setAktif(!on)}
           className={`relative inline-flex h-7 w-12 shrink-0 rounded-full transition-colors ${on ? 'bg-orange-500' : 'bg-slate-300'}`}
         >
