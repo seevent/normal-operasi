@@ -1,5 +1,5 @@
 // src/components/shared/GantiGeneratorSection.tsx
-// Switch "Ganti Generator" + form penggantian generator X-Ray untuk tab Perbaikan dan Kegiatan.
+// Switch "Ganti/Pasang Generator" + form penggantian generator X-Ray untuk tab Perbaikan dan Kegiatan.
 // State ada di hook useGantiGenerator (dipegang tab induk) agar tab bisa memvalidasi & menyimpan.
 
 import React from 'react';
@@ -243,6 +243,14 @@ export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHi
               </div>
               <ErrorText show={unitMissing}>Unit X-Ray belum dipilih.</ErrorText>
               {pickerHint && <p className="text-[11px] text-slate-500 mt-1">{pickerHint}</p>}
+              {/* Generator hanya bisa dicatat pada unit yang terdaftar (generator_unit.id_unit wajib). */}
+              <p data-testid="generator-unit-tidak-terdaftar" className="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 mt-px shrink-0" />
+                <span>
+                  Unit/lokasi tidak ada di daftar? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data</b>,
+                  lalu pilih unitnya di sini. Tanpa unit terdaftar, data generator tidak bisa dicatat.
+                </span>
+              </p>
             </div>
           )}
 

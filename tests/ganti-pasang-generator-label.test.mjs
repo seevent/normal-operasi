@@ -24,3 +24,9 @@ test('Tidak ada lagi teks tampil "Ganti Generator" tanpa "/Pasang"', () => {
     assert.doesNotMatch(tanpaKomentar(read(p)), /Ganti Generator/, p);
   }
 });
+
+test('Pilihan unit X-Ray menjelaskan cara mencatat generator di lokasi yang belum terdaftar', () => {
+  const section = read('src/components/shared/GantiGeneratorSection.tsx');
+  const picker = section.slice(section.indexOf('-- Pilih Unit X-Ray --'));
+  assert.match(picker, /Unit\/lokasi tidak ada di daftar\? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data<\/b>/);
+});
