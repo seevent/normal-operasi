@@ -30,8 +30,9 @@ export interface GeneratorGantiInfo {
 
 const clean = (v?: string | null) => String(v ?? '').trim();
 
-/** Blok pesan WA; string kosong bila tidak ada item. */
-export const formatGeneratorBlock = (info?: GeneratorGantiInfo | null): string => {
+/** Blok pesan WA; string kosong bila tidak ada item. Beberapa unit: satu blok per unit, dipisah baris kosong. */
+export const formatGeneratorBlock = (info?: GeneratorGantiInfo | GeneratorGantiInfo[] | null): string => {
+  if (Array.isArray(info)) return info.map(i => formatGeneratorBlock(i)).filter(Boolean).join('\n\n');
   if (!info || !info.items?.length) return '';
   const snUnit = clean(info.snUnit);
   const lokasi = clean(info.lokasiUnit);
@@ -83,6 +84,17 @@ export const validateGeneratorForm = (state: GeneratorFormState): string[] => {
     }
   }
   return errors;
+};
+
+/** S/N generator baru yang dipakai di lebih dari satu unit dalam satu laporan. */
+export const duplicateSnAcrossUnits = (entries: Array<{ lokasiLabel: string; sns: string[] }>): string[] => {
+  const dipakai = new Map<string, string[]>();
+  for (const e of entries) {
+    for (const sn of new Set(e.sns.map(x => clean(x).toUpperCase()).filter(Boolean))) {
+      dipakai.set(sn, [...(dipakai.get(sn) || []), e.lokasiLabel]);
+    }
+  }
+  return [...dipakai].filter(([, lok]) => lok.length > 1).map(([sn, lok]) => `S/N ${sn} dipakai di lebih dari satu unit (${lok.join(', ')}).`);
 };
 
 /** Jenis peralatan yang punya generator (Mirroring X-Ray tidak termasuk). */

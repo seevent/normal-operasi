@@ -100,6 +100,30 @@ export const resolveUnitFromLokasi = (
   return hits.length === 1 ? hits[0] : null;
 };
 
+/**
+ * Unit X-Ray dari semua baris lokasi form (urutan baris, tanpa duplikat), untuk mode centang
+ * lebih dari satu unit. Baris terisi yang tidak menunjuk tepat satu unit (manual, nomor belum
+ * dipilih, belum terdaftar) dikembalikan di `tidakDikenali` sebagai teks lokasinya.
+ */
+export const resolveUnitsFromLokasiRows = (
+  units: XRayUnit[],
+  tipe: string | null | undefined,
+  rows: Array<{ lokasi1?: string; lokasi2?: string; isManual?: boolean }> | null | undefined,
+): { units: XRayUnit[]; tidakDikenali: string[] } => {
+  const hasil: XRayUnit[] = [];
+  const tidakDikenali: string[] = [];
+  for (const r of rows || []) {
+    if (!clean(r.lokasi1)) continue;
+    const u = r.isManual ? null : resolveUnitFromLokasi(units, tipe, r.lokasi1, r.lokasi2);
+    if (u) {
+      if (!hasil.some(x => x.unitId === u.unitId)) hasil.push(u);
+    } else {
+      tidakDikenali.push(r.isManual ? clean(r.lokasi1) : formatLokasi(r.lokasi1, r.lokasi2));
+    }
+  }
+  return { units: hasil, tidakDikenali };
+};
+
 /** Unit untuk pilihan (picker): semua unit, atau disaring ke tipe bila tipe itu X-Ray. */
 export const unitsForTipe = (units: XRayUnit[], tipe?: string | null): XRayUnit[] => {
   const t = clean(tipe).toUpperCase();

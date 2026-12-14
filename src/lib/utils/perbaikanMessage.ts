@@ -5,7 +5,7 @@
 import { formatLokasiRows } from './lokasiFormat.ts';
 import { formatGeneratorBlock, type GeneratorGantiInfo } from './generatorMessage.ts';
 
-export const generateWA_Perbaikan = (formData: any, isVerifikasiETD: boolean, generator?: GeneratorGantiInfo | null) => {
+export const generateWA_Perbaikan = (formData: any, isVerifikasiETD: boolean, generator?: GeneratorGantiInfo | GeneratorGantiInfo[] | null) => {
   if (!formData.peralatan) return "Silakan pilih peralatan terlebih dahulu untuk melihat preview laporan...";
   const dateParts = formData.tanggal ? formData.tanggal.split('-') : ['','',''];
   const formattedDate = dateParts.length === 3 ? `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}` : '';

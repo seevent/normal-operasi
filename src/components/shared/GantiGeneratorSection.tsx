@@ -3,9 +3,9 @@
 // State ada di hook useGantiGenerator (dipegang tab induk) agar tab bisa memvalidasi & menyimpan.
 
 import React from 'react';
-import { AlertCircle, Camera, CheckCircle, ChevronDown, History, MoveRight, Radiation, Tag } from 'lucide-react';
+import { AlertCircle, Camera, CheckCircle, ChevronDown, Circle, History, MoveRight, Radiation, Tag } from 'lucide-react';
 import { GENERATOR_POSISI, type GeneratorPosisi, type KondisiLama } from '../../lib/utils/generatorMessage';
-import type { GantiGeneratorController, GeneratorBlockInput } from '../../lib/hooks/useGantiGenerator';
+import type { GantiGeneratorController, GantiGeneratorEntry, GeneratorBlockInput } from '../../lib/hooks/useGantiGenerator';
 
 const ERR_INPUT = 'border-red-500 ring-2 ring-red-300 bg-red-50/50';
 
@@ -25,13 +25,13 @@ const ErrorText: React.FC<{ show: boolean; children: React.ReactNode }> = ({ sho
     </p>
   ) : null;
 
-const BlockCard: React.FC<{ g: GantiGeneratorController; b: GeneratorBlockInput; showErrors: boolean }> = ({ g, b, showErrors }) => {
+const BlockCard: React.FC<{ g: GantiGeneratorEntry; b: GeneratorBlockInput; showErrors: boolean }> = ({ g, b, showErrors }) => {
   const pos = b.posisi.toLowerCase();
   const snLama = g.snLamaOf(b.posisi);
   const st = g.statusOf(b);
   const snMissing = showErrors && !b.sn.trim();
   const fotoMissing = showErrors && !b.foto;
-  const inputId = `gen-foto-${b.posisi}`;
+  const inputId = `gen-foto-${g.key}-${b.posisi}`;
   const fotoLabel = st.kind === 'dipasang_kembali' ? 'yang dipasang kembali' : st.kind === 'dipindah' ? 'yang dipindah' : 'baru';
 
   return (
@@ -176,10 +176,116 @@ const BlockCard: React.FC<{ g: GantiGeneratorController; b: GeneratorBlockInput;
   );
 };
 
+/** Generator hanya bisa dicatat pada unit yang terdaftar (generator_unit.id_unit wajib). */
+const UnitTidakTerdaftarHint: React.FC = () => (
+  <p data-testid="generator-unit-tidak-terdaftar" className="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex gap-1.5">
+    <AlertCircle className="w-3.5 h-3.5 mt-px shrink-0" />
+    <span>
+      Unit/lokasi tidak ada di daftar? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data</b>,
+      lalu pilih unitnya di sini. Tanpa unit terdaftar, data generator tidak bisa dicatat.
+    </span>
+  </p>
+);
+
+/** Pilihan posisi + form lengkap tiap generator untuk satu unit. */
+const EntryForm: React.FC<{ e: GantiGeneratorEntry; showErrors: boolean }> = ({ e, showErrors }) => {
+  const posisiMissing = showErrors && e.blocks.length === 0;
+  return (
+    <>
+      <div>
+        <p className="text-sm font-medium text-slate-700 mb-1">
+          Generator yang diganti <span className="text-rose-500">*</span>
+        </p>
+        <p className="text-[11px] text-slate-500 mb-2">Boleh pilih keduanya bila 2 generator diganti sekaligus.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {GENERATOR_POSISI.map((p: GeneratorPosisi) => {
+            const checked = e.blocks.some(b => b.posisi === p);
+            return (
+              <button
+                key={p}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                onClick={() => e.togglePosisi(p)}
+                className={`py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors ${checked ? 'bg-slate-800 text-white' : `bg-white border text-slate-600 hover:bg-slate-50 ${posisiMissing ? 'border-red-400' : 'border-slate-300'}`}`}
+              >
+                {checked ? (
+                  <span className="w-4 h-4 rounded bg-white text-slate-800 text-[11px] leading-4 text-center">✓</span>
+                ) : (
+                  <span className="w-4 h-4 rounded border border-slate-400" />
+                )}
+                {p}
+              </button>
+            );
+          })}
+        </div>
+        <ErrorText show={posisiMissing}>Pilih generator yang diganti (Vertikal / Horizontal).</ErrorText>
+      </div>
+
+      {e.blocks.map(b => (
+        <BlockCard key={b.posisi} g={e} b={b} showErrors={showErrors} />
+      ))}
+    </>
+  );
+};
+
+/** Mode centang: unit X-Ray dari baris Lokasi; unit yang dicentang mendapat form lengkap sendiri. */
+const MultiUnitChecklist: React.FC<{ g: GantiGeneratorController; showErrors: boolean }> = ({ g, showErrors }) => {
+  const adaDicentang = g.lokasiUnits.some(u => g.isChecked(u.unitId));
+  return (
+    <>
+      <p className="text-sm font-medium text-slate-700">
+        Unit X-Ray di lokasi laporan ini · centang yang generatornya diganti/dipasang <span className="text-rose-500">*</span>
+      </p>
+      {g.lokasiUnits.map(u => {
+        const on = g.isChecked(u.unitId);
+        return (
+          <div
+            key={u.unitId}
+            data-field={`generator-unit-${u.unitId}`}
+            className={`rounded-2xl border-2 bg-white ${on ? 'border-amber-300' : showErrors && !adaDicentang ? 'border-red-300' : 'border-slate-200'}`}
+          >
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              aria-label={`Generator ${u.lokasiLabel}`}
+              onClick={() => g.toggleUnit(u.unitId)}
+              className="w-full p-3 flex items-center gap-3 text-left"
+            >
+              {on ? <CheckCircle className="w-6 h-6 text-amber-600 shrink-0" /> : <Circle className="w-6 h-6 text-slate-300 shrink-0" />}
+              <span className="flex-1 min-w-0">
+                <span className="block font-bold text-slate-800 text-sm">{u.lokasiLabel}</span>
+                <span className="block text-xs font-semibold text-blue-700">
+                  {u.tipe} · S/N unit <span className="font-mono">{u.snUnit || 'belum ada'}</span>
+                </span>
+              </span>
+            </button>
+            {on && (
+              <div className="px-3 pb-3 space-y-4">
+                <EntryForm e={g.entryFor(u.unitId, u)} showErrors={showErrors} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <ErrorText show={showErrors && !adaDicentang}>Centang minimal satu unit yang generatornya diganti/dipasang.</ErrorText>
+      {g.lokasiTidakDikenali.length > 0 && (
+        <p className="text-[11px] text-slate-600">
+          Lokasi yang tidak dikenali sebagai unit X-Ray terdaftar (tidak bisa dicatat generatornya):{' '}
+          <b>{g.lokasiTidakDikenali.join(', ')}</b>.
+        </p>
+      )}
+      <p className="text-[11px] text-slate-500">Daftar mengikuti isian Lokasi di atas: unit dikenali dari lokasi + nomor titik.</p>
+      <UnitTidakTerdaftarHint />
+    </>
+  );
+};
+
 export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHint, offWarning }) => {
   const on = g.aktif;
-  const unitMissing = showErrors && on && !g.unit;
-  const posisiMissing = showErrors && on && g.blocks.length === 0;
+  const unitMissing = showErrors && on && !g.multi && !g.unit;
+  const jumlahDicentang = g.lokasiUnits.filter(u => g.isChecked(u.unitId)).length;
 
   return (
     <div data-field="generator">
@@ -193,7 +299,13 @@ export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHi
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-slate-800">Ganti/Pasang Generator</p>
-          <p className="text-xs text-slate-500">{on ? 'Aktif · isi data generator baru di bawah' : 'Nyalakan bila ada generator X-Ray yang diganti'}</p>
+          <p className="text-xs text-slate-500">
+            {!on
+              ? 'Nyalakan bila ada generator X-Ray yang diganti'
+              : g.multi
+                ? `Aktif · ${jumlahDicentang} dari ${g.lokasiUnits.length} unit dicentang`
+                : 'Aktif · isi data generator baru di bawah'}
+          </p>
         </div>
         <button
           type="button"
@@ -211,6 +323,10 @@ export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHi
 
       {on && (
         <div className="rounded-b-2xl border-2 border-t-0 border-orange-300 bg-orange-50/50 p-4 space-y-4">
+          {g.multi ? (
+            <MultiUnitChecklist g={g} showErrors={showErrors} />
+          ) : (
+            <>
           {g.autoUnit ? (
             <div className="rounded-xl bg-white border border-slate-200 p-3">
               <p className="text-[11px] font-bold text-slate-500 uppercase">Unit X-Ray (dari Pilihan Peralatan + Lokasi)</p>
@@ -243,53 +359,16 @@ export const GantiGeneratorSection: React.FC<Props> = ({ g, showErrors, pickerHi
               </div>
               <ErrorText show={unitMissing}>Unit X-Ray belum dipilih.</ErrorText>
               {pickerHint && <p className="text-[11px] text-slate-500 mt-1">{pickerHint}</p>}
-              {/* Generator hanya bisa dicatat pada unit yang terdaftar (generator_unit.id_unit wajib). */}
-              <p data-testid="generator-unit-tidak-terdaftar" className="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 mt-px shrink-0" />
-                <span>
-                  Unit/lokasi tidak ada di daftar? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data</b>,
-                  lalu pilih unitnya di sini. Tanpa unit terdaftar, data generator tidak bisa dicatat.
-                </span>
-              </p>
+              <UnitTidakTerdaftarHint />
             </div>
           )}
 
-          <div>
-            <p className="text-sm font-medium text-slate-700 mb-1">
-              Generator yang diganti <span className="text-rose-500">*</span>
-            </p>
-            <p className="text-[11px] text-slate-500 mb-2">Boleh pilih keduanya bila 2 generator diganti sekaligus.</p>
-            <div className="grid grid-cols-2 gap-2">
-              {GENERATOR_POSISI.map((p: GeneratorPosisi) => {
-                const checked = g.blocks.some(b => b.posisi === p);
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    onClick={() => g.togglePosisi(p)}
-                    className={`py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors ${checked ? 'bg-slate-800 text-white' : `bg-white border text-slate-600 hover:bg-slate-50 ${posisiMissing ? 'border-red-400' : 'border-slate-300'}`}`}
-                  >
-                    {checked ? (
-                      <span className="w-4 h-4 rounded bg-white text-slate-800 text-[11px] leading-4 text-center">✓</span>
-                    ) : (
-                      <span className="w-4 h-4 rounded border border-slate-400" />
-                    )}
-                    {p}
-                  </button>
-                );
-              })}
-            </div>
-            <ErrorText show={posisiMissing}>Pilih generator yang diganti (Vertikal / Horizontal).</ErrorText>
-          </div>
-
-          {g.blocks.map(b => (
-            <BlockCard key={b.posisi} g={g} b={b} showErrors={showErrors} />
-          ))}
+              <EntryForm e={g.single} showErrors={showErrors} />
+            </>
+          )}
 
           <p className="text-[11px] text-slate-500">
-            Setelah dibagikan: S/N, foto, kondisi &amp; catatan tiap generator tercatat di unit ini (tab Generator &amp; Data), apa pun status laporannya (termasuk On Progress). S/N generator ikut tampil di pesan WA; fotonya tidak masuk kolase.
+            Setelah dibagikan: S/N, foto, kondisi &amp; catatan tiap generator tercatat di unit masing-masing (tab Generator &amp; Data), apa pun status laporannya (termasuk On Progress). S/N generator ikut tampil di pesan WA; fotonya tidak masuk kolase.
           </p>
         </div>
       )}

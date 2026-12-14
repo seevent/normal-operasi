@@ -27,6 +27,10 @@ test('Tidak ada lagi teks tampil "Ganti Generator" tanpa "/Pasang"', () => {
 
 test('Pilihan unit X-Ray menjelaskan cara mencatat generator di lokasi yang belum terdaftar', () => {
   const section = read('src/components/shared/GantiGeneratorSection.tsx');
+  assert.match(section, /Unit\/lokasi tidak ada di daftar\? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data<\/b>/);
+  // Petunjuk tampil di bawah pilihan unit (mode satu unit) dan di daftar centang (mode beberapa unit)
   const picker = section.slice(section.indexOf('-- Pilih Unit X-Ray --'));
-  assert.match(picker, /Unit\/lokasi tidak ada di daftar\? Daftarkan dulu lokasi, unit, dan penempatannya di tab <b>Data<\/b>/);
+  assert.match(picker, /<UnitTidakTerdaftarHint \/>/);
+  const checklist = section.slice(section.indexOf('const MultiUnitChecklist'), section.indexOf('export const GantiGeneratorSection'));
+  assert.match(checklist, /<UnitTidakTerdaftarHint \/>/);
 });

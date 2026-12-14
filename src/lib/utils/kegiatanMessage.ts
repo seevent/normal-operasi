@@ -6,7 +6,7 @@ import { formatTanggalIndo } from './dateFormat.ts';
 import { normalizeLokasi } from './lokasiFormat.ts';
 import { formatGeneratorBlock, type GeneratorGantiInfo } from './generatorMessage.ts';
 
-export const generateWA_Kegiatan = (kegiatanData: any, generator?: GeneratorGantiInfo | null) => {
+export const generateWA_Kegiatan = (kegiatanData: any, generator?: GeneratorGantiInfo | GeneratorGantiInfo[] | null) => {
   const formattedDate = formatTanggalIndo(kegiatanData.tanggal);
   const waktuText = kegiatanData.waktuSelesai
     ? `${kegiatanData.waktuMulai} - ${kegiatanData.waktuSelesai}`

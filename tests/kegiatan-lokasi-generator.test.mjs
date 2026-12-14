@@ -66,7 +66,7 @@ test('TabKegiatan: lokasi bertingkat bila peralatan dipilih, teks bebas bila tan
 test('TabKegiatan: switch Ganti/Pasang Generator hanya untuk peralatan X-Ray', () => {
   assert.match(tab, /const isXRayPeralatan = !isManualPeralatan && isXRayTipe\(penempatanData, kegiatanData\.peralatan\)/);
   assert.match(tab, /\{isXRayPeralatan && \(\s*<GantiGeneratorSection/);
-  assert.match(tab, /const generatorSnap = isXRayPeralatan \? gen\.snapshot\(\) : null/);
+  assert.match(tab, /const generatorSnaps = isXRayPeralatan \? gen\.snapshots\(\) : \[\]/);
 });
 
 test('LokasiRowsField punya tombol Tambah Lokasi dan opsi Ketik Manual', () => {

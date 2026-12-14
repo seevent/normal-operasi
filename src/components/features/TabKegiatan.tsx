@@ -224,7 +224,8 @@ export const TabKegiatan: React.FC = () => {
       reportGeneratorErrors(gen.errors);
       return;
     }
-    const generatorSnap = isXRayPeralatan ? gen.snapshot() : null;
+    // Satu snapshot per unit (mode centang bisa lebih dari satu unit).
+    const generatorSnaps = isXRayPeralatan ? gen.snapshots() : [];
     
     let generatedCollageFile: File | null = null;
     const finalFilesToShare: File[] = [];
@@ -287,8 +288,10 @@ export const TabKegiatan: React.FC = () => {
           status: 'Normal',
           foto_urls: uploadedPhotoUrls
         });
-        if (generatorSnap && !saved?.duplicated) {
-          await persistGantiGenerator(generatorSnap, { sumber: 'kegiatan', idLaporan: saved?.data?.[0]?.id ?? null });
+        if (!saved?.duplicated) {
+          for (const snap of generatorSnaps) {
+            await persistGantiGenerator(snap, { sumber: 'kegiatan', idLaporan: saved?.data?.[0]?.id ?? null });
+          }
         }
       } catch (dbErr) {
         console.error("Gagal menyimpan data kegiatan ke database:", dbErr);

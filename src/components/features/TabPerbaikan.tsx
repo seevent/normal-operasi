@@ -453,7 +453,8 @@ export const TabPerbaikan: React.FC = () => {
       reportGeneratorErrors(['Tindak lanjut menyebut penggantian generator. Nyalakan switch Ganti/Pasang Generator, atau centang "Generator tidak diganti".'], 'generator-konfirmasi');
       return;
     }
-    const generatorSnap = isXRayPeralatan ? gen.snapshot() : null;
+    // Satu snapshot per unit (mode centang bisa lebih dari satu unit).
+    const generatorSnaps = isXRayPeralatan ? gen.snapshots() : [];
 
     const customFilesArray: File[] = [];
     const shareGroups: File[][] = [];
@@ -527,8 +528,10 @@ export const TabPerbaikan: React.FC = () => {
         });
         // Penggantian generator dicatat apa pun status laporannya. Kirim ulang dalam 10 detik
         // (duplicated) dilewati agar penggantian yang sama tidak dicatat dua kali.
-        if (generatorSnap && !saved?.duplicated) {
-          await persistGantiGenerator(generatorSnap, { sumber: 'perbaikan', idLaporan: saved?.data?.[0]?.id ?? null, teknisi: formData.teknisi });
+        if (!saved?.duplicated) {
+          for (const snap of generatorSnaps) {
+            await persistGantiGenerator(snap, { sumber: 'perbaikan', idLaporan: saved?.data?.[0]?.id ?? null, teknisi: formData.teknisi });
+          }
         }
       } catch (dbErr) {
         console.error("Gagal menyimpan ke laporan_operasional:", dbErr);
