@@ -1,7 +1,7 @@
 // src/lib/hooks/useGantiGenerator.ts
 // State form "Ganti Generator" untuk tab Perbaikan dan Kegiatan.
 // - Perbaikan: unit otomatis dari Peralatan + Lokasi bila tepat satu; selain itu teknisi memilih unit.
-// - Kegiatan: teknisi memilih unit (disaring ke tipe bila Peralatan bertipe X-Ray).
+// - Kegiatan: sama, bila Peralatan X-Ray dipilih beserta Lokasi bertingkat; selain itu teknisi memilih unit.
 // Penyimpanan (unggah foto + rpc ganti_generator) dijalankan setelah laporan tersimpan, di latar belakang.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -41,7 +41,7 @@ export interface UseGantiGeneratorOptions {
   sumber: 'perbaikan' | 'kegiatan';
   /** Nama tipe pada Pilihan Peralatan. */
   tipe: string;
-  /** Baris lokasi form Perbaikan (lokasi1 = nama lokasi, lokasi2 = titik). Tidak dipakai di Kegiatan. */
+  /** Baris lokasi form (lokasi1 = nama lokasi, lokasi2 = titik). Tanpa baris lokasi, unit selalu dipilih manual. */
   lokasiRows?: Array<{ lokasi1?: string; lokasi2?: string; isManual?: boolean }>;
 }
 
@@ -74,7 +74,7 @@ export const useGantiGenerator = ({ sumber, tipe, lokasiRows }: UseGantiGenerato
 
   const filledLokasi = (lokasiRows || []).filter(r => String(r.lokasi1 || '').trim());
   const autoUnit =
-    sumber === 'perbaikan' && filledLokasi.length === 1 && !filledLokasi[0].isManual
+    lokasiRows && filledLokasi.length === 1 && !filledLokasi[0].isManual
       ? resolveUnitFromLokasi(units, tipe, filledLokasi[0].lokasi1, filledLokasi[0].lokasi2)
       : null;
   const pickedUnit = pickerUnits.find(u => u.unitId === pickedUnitId) || null;

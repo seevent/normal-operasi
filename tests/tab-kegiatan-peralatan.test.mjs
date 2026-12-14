@@ -39,8 +39,10 @@ test('TabKegiatan: dropdown Peralatan opsional, tidak masuk validasi wajib', () 
   const peralatanSelect = tab.match(/<select\s+name="peralatan"[\s\S]*?<\/select>/)?.[0] ?? '';
   assert.doesNotMatch(peralatanSelect, /\brequired\b/);
   assert.match(tab, /Peralatan <span[^>]*>\(Opsional\)/);
-  // validasi submit memakai validateKegiatan, yang tidak mensyaratkan peralatan
-  assert.match(tab, /validateKegiatan\(kegiatanData\)/);
+  // validasi submit memakai validateKegiatan, yang tidak mensyaratkan peralatan;
+  // datanya kegiatanData dengan lokasi akhir (teks bebas atau baris lokasi bertingkat)
+  assert.match(tab, /const laporanData = \{ \.\.\.kegiatanData, lokasi: lokasiLaporan \}/);
+  assert.match(tab, /validateKegiatan\(laporanData\)/);
   // tanpa peralatan, log operasional tetap memakai 'All Faskampen'
   assert.match(tab, /kegiatanData\.peralatan\.trim\(\) \|\| 'All Faskampen'/);
 });

@@ -10,7 +10,11 @@ import { LiveCollagePreview } from '../shared/LiveCollagePreview';
 import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
 import { saveOperationalLog, resolveLogShift, getOperationalShiftAndDate } from '../../lib/services/operationalReportService';
 import { useTipePeralatanOptions } from '../../lib/hooks/useTipePeralatanOptions';
-import { normalizeLokasi } from '../../lib/utils/lokasiFormat';
+import { formatLokasiRows, normalizeLokasi } from '../../lib/utils/lokasiFormat';
+import { emptyLokasiRow, type LokasiRow } from '../../lib/utils/lokasiRows';
+import { LokasiRowsField } from '../shared/LokasiRowsField';
+import { useMasterDataStore } from '../../store/useMasterDataStore';
+import { isXRayTipe } from '../../lib/utils/generatorUnit';
 import { validateKegiatan } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
 import { GantiGeneratorSection } from '../shared/GantiGeneratorSection';
@@ -22,6 +26,7 @@ export const TabKegiatan: React.FC = () => {
   const [showErrors, setShowErrors] = useState(false);
   const tipePeralatanOptions = useTipePeralatanOptions();
   const [isManualPeralatan, setIsManualPeralatan] = useState(false);
+  const penempatanData = useMasterDataStore(s => s.penempatanData);
 
   const [kegiatanData, setKegiatanData] = useState(() => {
     const { date: defaultDate } = getOperationalShiftAndDate();
@@ -39,8 +44,28 @@ export const TabKegiatan: React.FC = () => {
     };
   });
 
-  // Switch Ganti Generator selalu tampil di Kegiatan; unit X-Ray dipilih manual (disaring ke tipe bila X-Ray).
-  const gen = useGantiGenerator({ sumber: 'kegiatan', tipe: isManualPeralatan ? '' : kegiatanData.peralatan });
+  // Lokasi: bila Peralatan dipilih (atau diketik manual), isian bertingkat seperti tab Perbaikan
+  // (lokasi + nomor titik, bisa Tambah Lokasi); tanpa peralatan tetap satu isian teks bebas.
+  const lokasiBertingkat = isManualPeralatan || Boolean(kegiatanData.peralatan);
+  const [lokasiRows, setLokasiRows] = useState<LokasiRow[]>([emptyLokasiRow()]);
+  const lokasiLaporan = lokasiBertingkat
+    ? formatLokasiRows(lokasiRows.filter(r => r.lokasi1.trim()))
+    : kegiatanData.lokasi;
+  // Data yang divalidasi, dikirim ke WA, dan disimpan memakai lokasi akhir di atas.
+  const laporanData = { ...kegiatanData, lokasi: lokasiLaporan };
+
+  // Switch Ganti/Pasang Generator hanya untuk peralatan berjenis X-Ray (sama seperti tab Perbaikan).
+  const isXRayPeralatan = !isManualPeralatan && isXRayTipe(penempatanData, kegiatanData.peralatan);
+  const gen = useGantiGenerator({
+    sumber: 'kegiatan',
+    tipe: isManualPeralatan ? '' : kegiatanData.peralatan,
+    lokasiRows: isXRayPeralatan ? lokasiRows : undefined,
+  });
+  React.useEffect(() => {
+    if (!isXRayPeralatan && gen.aktif) gen.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isXRayPeralatan]);
+  const generatorInfo = isXRayPeralatan ? gen.info : null;
 
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [autoCollageFile, setAutoCollageFile] = useState<File | null>(null);
@@ -65,9 +90,11 @@ export const TabKegiatan: React.FC = () => {
     if (value === 'MANUAL_ENTRY') {
       setIsManualPeralatan(true);
       setKegiatanData(prev => ({ ...prev, peralatan: '' }));
+      setLokasiRows([emptyLokasiRow(true)]);
       return;
     }
     setKegiatanData(prev => ({ ...prev, peralatan: value }));
+    setLokasiRows([emptyLokasiRow()]);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -181,7 +208,7 @@ export const TabKegiatan: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    const missing = validateKegiatan(kegiatanData);
+    const missing = validateKegiatan(laporanData);
     if (missing.length > 0) {
       setShowErrors(true);
       reportMissingFields(missing);
@@ -192,13 +219,12 @@ export const TabKegiatan: React.FC = () => {
       return;
     }
 
-    if (gen.aktif && gen.errors.length > 0) {
+    if (isXRayPeralatan && gen.aktif && gen.errors.length > 0) {
       setShowErrors(true);
       reportGeneratorErrors(gen.errors);
       return;
     }
-    const generatorSnap = gen.snapshot();
-    const generatorInfo = gen.info;
+    const generatorSnap = isXRayPeralatan ? gen.snapshot() : null;
     
     let generatedCollageFile: File | null = null;
     const finalFilesToShare: File[] = [];
@@ -253,7 +279,7 @@ export const TabKegiatan: React.FC = () => {
           shift: logShift,
           jenis: 'Kegiatan',
           waktu: waktuRange,
-          lokasi: normalizeLokasi(kegiatanData.lokasi),
+          lokasi: normalizeLokasi(lokasiLaporan),
           peralatan: kegiatanData.peralatan.trim() || 'All Faskampen',
           kategori_maintenance: 'KEGIATAN',
           uraian: `Kegiatan : ${kegiatanData.kegiatan}`,
@@ -269,7 +295,7 @@ export const TabKegiatan: React.FC = () => {
       }
     })();
 
-    const message = generateWA_Kegiatan(kegiatanData, generatorInfo);
+    const message = generateWA_Kegiatan(laporanData, generatorInfo);
 
     await shareReportWithMedia(message, [finalFilesToShare], () => {
       setIsCopied(true);
@@ -358,6 +384,7 @@ export const TabKegiatan: React.FC = () => {
                     onClick={() => {
                       setIsManualPeralatan(false);
                       setKegiatanData(prev => ({ ...prev, peralatan: '' }));
+                      setLokasiRows([emptyLokasiRow()]);
                     }}
                     className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-xs shrink-0 transition-colors"
                   >
@@ -381,6 +408,17 @@ export const TabKegiatan: React.FC = () => {
             </div>
           </div>
 
+          {lokasiBertingkat ? (
+            <div className="md:col-span-2">
+              <LokasiRowsField
+                rows={lokasiRows}
+                onChange={setLokasiRows}
+                peralatan={kegiatanData.peralatan}
+                peralatanManual={isManualPeralatan}
+                showErrors={showErrors}
+              />
+            </div>
+          ) : (
           <div className="md:col-span-2">
             <label className="block text-sm font-medium text-slate-700 mb-1">Lokasi</label>
             <div className="relative">
@@ -395,6 +433,7 @@ export const TabKegiatan: React.FC = () => {
               </p>
             )}
           </div>
+          )}
 
           <div className="md:col-span-2">
             <label className="block text-sm font-medium text-slate-700 mb-1">Kegiatan</label>
@@ -413,11 +452,13 @@ export const TabKegiatan: React.FC = () => {
         </div>
       </div>
 
-      <GantiGeneratorSection
-        g={gen}
-        showErrors={showErrors}
-        pickerHint="Pilih dari semua unit X-Ray di data Penempatan (Mirroring X-Ray tidak termasuk). Bila Peralatan diisi tipe X-Ray, daftar disaring ke tipe itu."
-      />
+      {isXRayPeralatan && (
+        <GantiGeneratorSection
+          g={gen}
+          showErrors={showErrors}
+          pickerHint="Unit tidak bisa ditentukan otomatis dari Lokasi (lokasi manual, lebih dari satu lokasi, atau titik belum dipilih). Daftar disaring ke tipe peralatan yang dipilih."
+        />
+      )}
 
       <PhotoUploader 
         photos={photos}
@@ -449,7 +490,7 @@ export const TabKegiatan: React.FC = () => {
         </h3>
         <div className="bg-[#e5ddd5] p-4 sm:p-6 rounded-xl border border-slate-200 shadow-inner overflow-hidden relative">
           <div className="bg-white p-4 rounded-lg shadow-sm text-sm text-slate-800 font-mono whitespace-pre-wrap break-words inline-block min-w-full lg:min-w-[80%]">
-            {generateWA_Kegiatan(kegiatanData, gen.info)}
+            {generateWA_Kegiatan(laporanData, generatorInfo)}
           </div>
         </div>
       </div>
