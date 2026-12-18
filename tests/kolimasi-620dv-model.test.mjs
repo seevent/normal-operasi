@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { simulate, screenX, rampOutput, DEFAULTS, N_BOARDS, BOARD_DIST } from '../tools/kolimasi-620dv/model.mjs';
+import { simulate, screenX, rampOutput, matchScore, fitPhoto, DEFAULTS, N_BOARDS, BOARD_DIST } from '../tools/kolimasi-620dv/model.mjs';
+import { FOTO_1 } from '../tools/kolimasi-620dv/foto-1.mjs';
 
 // Model simulasi panduan kolimasi 620DV. Tes ini mengunci "ciri khas" tiap penyebab
 // yang ditulis di panduan, supaya teks panduan dan simulator tidak saling bertentangan.
@@ -102,4 +103,36 @@ test('HTR STBY tidak mengubah bentuk: semua pita naik bersama', () => {
   const { boards } = run({ out: 100 * rampOutput(300, -50) });
   assert.ok(spread(boards) < 0.01);
   assert.ok(avg(boards[0]) < 0.9);
+});
+
+// ---- Mencocokkan foto layar dengan simulator ----
+const synth = (params, a = 0.15, b = 0.25) =>
+  run(params).channels.map((c) => ({ red: a + b * c.red, blue: a + 0.05 + b * 1.2 * c.blue }));
+
+test('skor kecocokan: data hasil simulasi sendiri cocok sempurna', () => {
+  const p = { shift: 1, rot: 1.5 };
+  const r = matchScore(synth(p), p);
+  assert.ok(r.err < 1e-9, `err ${r.err}`);
+  assert.ok(r.base > 0);
+});
+
+test('skor kecocokan: arah geser/putar tidak bisa dibedakan dari satu foto', () => {
+  const m = synth({ shift: 1, rot: 1.5 });
+  const a = matchScore(m, { shift: 1.2, rot: 1 }).err;
+  const b = matchScore(m, { shift: -1.2, rot: -1 }).err;
+  assert.ok(Math.abs(a - b) < 1e-12);
+});
+
+test('pencarian kombinasi terdekat: bentuk tertiru, tapi angkanya tidak selalu tunggal', () => {
+  const m = synth({ shift: 1, rot: 1.5 });
+  const f = fitPhoto(m, ['shift', 'rot']);
+  assert.ok(f.err / f.base < 0.01, `sisa ${f.err / f.base}`);
+  // Angka hasil boleh berbeda dari 1 / 1,5: beberapa kombinasi menghasilkan bentuk yang
+  // sama miripnya. Karena itu halaman tidak boleh menyebut angka hasil cocokkan sebagai diagnosis.
+  assert.ok(matchScore(m, f.p).pct < 1);
+});
+
+test('data foto contoh: 10 pita x 12 kanal, nilai 0..1 atau kosong', () => {
+  assert.equal(FOTO_1.bins.length, N_BOARDS * 12);
+  for (const b of FOTO_1.bins) for (const k of ['red', 'blue']) assert.ok(b[k] === null || (b[k] > 0 && b[k] < 1));
 });

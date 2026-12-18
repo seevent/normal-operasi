@@ -120,3 +120,62 @@ export function rampOutput(t, htrRel = 0) {
   const tau = h < 0 ? 250 * (1 + 4 * -h) : 250 * (1 - 0.5 * h);
   return 1 - Math.exp(-t / tau);
 }
+
+// ---------------------------------------------------------------------------
+// Mencocokkan foto layar dengan simulator.
+// Skala foto tidak diketahui (letak "sinyal nol" dan "sinyal penuh" di layar belum
+// diketahui), jadi untuk tiap warna dicari peta lurus posisi = a + b·sinyal (b ≥ 0)
+// yang paling cocok. Akibatnya penurunan merata (keluaran generator, geser murni)
+// tidak bisa dibedakan dari foto saja; yang dibandingkan hanya BENTUK jejak.
+
+function fitLine(pts) {
+  const n = pts.length;
+  if (n < 2) return { a: 0, b: 0, e: 0 };
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+  const d = n * sxx - sx * sx;
+  let b = d > 1e-12 ? (n * sxy - sx * sy) / d : 0;
+  if (b < 0) b = 0;
+  const a = (sy - b * sx) / n;
+  let e = 0;
+  for (const [x, y] of pts) e += (y - a - b * x) ** 2;
+  return { a, b, e };
+}
+
+/** Selisih bentuk antara foto (meas: [{red, blue}] per kanal) dan simulasi params. */
+export function matchScore(meas, params) {
+  const sim = simulate({ ...DEFAULTS, ...params, noise: 0, mount: 0 }).channels;
+  const flat = simulate({ ...DEFAULTS, noise: 0 }).channels;
+  let err = 0, base = 0;
+  const maps = {};
+  for (const k of ['red', 'blue']) {
+    const pts = [], ptsFlat = [];
+    meas.forEach((m, i) => { if (m[k] != null) { pts.push([sim[i][k], m[k]]); ptsFlat.push([flat[i][k], m[k]]); } });
+    const f = fitLine(pts);
+    maps[k] = { a: f.a, b: f.b };
+    err += f.e;
+    base += fitLine(ptsFlat).e;
+  }
+  return { err, base, pct: base > 0 ? (100 * err) / base : 0, maps };
+}
+
+const RANGES = { shift: [-3, 3], rot: [-3, 3], frame: [-3, 3], feet: [-3, 3], slit: [0, 100], slitPos: [-0.95, 0.95], dirt: [0, 100], dirtPos: [-0.95, 0.95] };
+
+/** Cari nilai parameter `keys` yang paling mirip foto (acak lalu dipersempit; deterministik). */
+export function fitPhoto(meas, keys, iters = 4000) {
+  let s = 12345;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let best = { p: Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])) };
+  best.err = matchScore(meas, best.p).err;
+  for (let i = 0; i < iters; i++) {
+    const p = {};
+    for (const k of keys) {
+      const [lo, hi] = RANGES[k];
+      p[k] = i < iters / 2 ? lo + rnd() * (hi - lo) : Math.max(lo, Math.min(hi, best.p[k] + (rnd() - 0.5) * (hi - lo) * 0.1));
+    }
+    const e = matchScore(meas, p).err;
+    if (e < best.err) best = { p, err: e };
+  }
+  const r = matchScore(meas, best.p);
+  return { p: best.p, err: r.err, base: r.base, pct: r.pct };
+}

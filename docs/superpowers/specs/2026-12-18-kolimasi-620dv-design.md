@@ -26,6 +26,8 @@ Pertanyaan pengguna: memasukkan **setting kontrol generator** sebagai parameter.
 
 - **HTR STBY** (fakta dari pengguna: angka yang bisa disetel di kontrol generator) — ditambahkan 18 Des 2026. Arti "pemanas filamen siaga" adalah dugaan dari paten generator X-ray umum (US 5,708,694; US 4,809,310). Di simulator: slider relatif terhadap nilai biasa (−50..+50%), grafik kenaikan mA, tombol "Nyalakan X-ray" yang menganimasikan 2 detik pertama. Model: hanya kecepatan naik yang berubah, bentuk jejak tidak (`rampOutput` di `model.mjs`; konstanta waktu dibuat-buat).
 
+Revisi 18 Des 2026 (permintaan pengguna "pakai foto ini sebagai simulasi"): foto layar pengguna diukur dengan `ekstrak_foto.py` (masker warna hijau/merah/biru, tepi grafik diluruskan dengan garis, sisa 1,7 px) menjadi 10 pita × 12 kanal posisi merah dan biru (`foto-1.mjs`). Halaman menambah tampilan **Foto Anda** dan **Tumpuk** (tiruan + titik foto), panel temuan per pita, dan tombol **Cari kombinasi terdekat** (`fitPhoto`: geser + putar + rangka). Hasil pada foto ini: sisa beda bentuk 33% dari garis lurus; angka tidak unik dan arah geser tidak bisa ditentukan dari satu foto (sinyal simetris terhadap |offset|), jadi bukan diagnosis. Batas metode: tepi kanan grafik terpotong di foto, tinggi pita dianggap sama, piksel merah lebih bising. Bagian 2 (unggah foto sendiri + saran takik dari uji geser) belum dibuat, menunggu persetujuan.
+
 
 
 Mockup: `assets/2026-12-18-kolimasi-620dv/` — `01-ukur-kelurusan.png` (versi pertama, ukur dari foto), `02-simulasi-fisik-saran.png` (versi yang diminta: simulasi fisik + saran setelan). Semua angka di mockup adalah perkiraan mata atau simulasi, bukan hasil ukur.
