@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { simulate, screenX, DEFAULTS, N_BOARDS, BOARD_DIST } from '../tools/kolimasi-620dv/model.mjs';
+import { simulate, screenX, rampOutput, DEFAULTS, N_BOARDS, BOARD_DIST } from '../tools/kolimasi-620dv/model.mjs';
 
 // Model simulasi panduan kolimasi 620DV. Tes ini mengunci "ciri khas" tiap penyebab
 // yang ditulis di panduan, supaya teks panduan dan simulator tidak saling bertentangan.
@@ -89,4 +89,17 @@ test('rangka/dudukan bengkok: miring tetap, pita terjauh dari generator paling m
   const far = BOARD_DIST.indexOf(Math.max(...BOARD_DIST));
   const near = BOARD_DIST.indexOf(Math.min(...BOARD_DIST));
   assert.ok(avg(a[near]) - avg(a[far]) > 0.1, `dekat ${avg(a[near])} jauh ${avg(a[far])}`);
+});
+
+test('HTR STBY rendah: mA lebih lambat naik setelah X-ray nyala, akhirnya sama', () => {
+  assert.equal(rampOutput(0, 0), 0);
+  assert.ok(rampOutput(300, -50) < rampOutput(300, 0), 'lebih rendah = lebih lambat');
+  assert.ok(rampOutput(300, 50) > rampOutput(300, 0), 'lebih tinggi = lebih cepat');
+  for (const h of [-50, 0, 50]) assert.ok(rampOutput(10000, h) > 0.999, `akhir ${h}`);
+});
+
+test('HTR STBY tidak mengubah bentuk: semua pita naik bersama', () => {
+  const { boards } = run({ out: 100 * rampOutput(300, -50) });
+  assert.ok(spread(boards) < 0.01);
+  assert.ok(avg(boards[0]) < 0.9);
 });

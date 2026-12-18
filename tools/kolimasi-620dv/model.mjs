@@ -20,6 +20,7 @@ export const BOARD_DIST = dists.map((d) => d / Math.max(...dists));
 
 export const DEFAULTS = {
   out: 100, // keluaran generator, % normal
+  htr: 0, // HTR STBY relatif terhadap nilai biasa mesin, % (-50..+50)
   shift: 0, // geser generator, takik
   rot: 0, // putar kolimator, takik
   slit: 0, // penyempitan lubang kolimator, %
@@ -105,4 +106,17 @@ export function simulate(input) {
 /** Posisi jejak di layar sebagai pecahan lebar grafik (0 = kiri). Biru di kanan merah. */
 export function screenX(sig, kind) {
   return kind === 'red' ? 0.06 + 0.4 * sig : 0.08 + 0.5 * sig;
+}
+
+/**
+ * Pecahan mA terhadap nilai target, t milidetik setelah X-ray dinyalakan (ilustrasi).
+ * htrRel = HTR STBY relatif terhadap nilai biasa mesin, dalam % (-50..+50).
+ * Dugaan dari prinsip umum: filamen yang dijaga lebih dingin butuh waktu lebih lama
+ * untuk mencapai arus kerja. Konstanta waktu dibuat-buat, bukan data 620DV.
+ */
+export function rampOutput(t, htrRel = 0) {
+  if (t <= 0) return 0;
+  const h = Math.max(-50, Math.min(50, htrRel)) / 50; // -1..1
+  const tau = h < 0 ? 250 * (1 + 4 * -h) : 250 * (1 - 0.5 * h);
+  return 1 - Math.exp(-t / tau);
 }

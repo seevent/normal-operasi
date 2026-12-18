@@ -22,7 +22,9 @@ Keputusan saya (bisa dikoreksi):
 
 Revisi 18 Des 2026 (penjelasan pengguna): "dudukan generator tidak presisi" juga berarti **rangka melengkung, bergeser, dan sejenisnya**. Dipisah menjadi dua penyebab: **baut dudukan longgar** (hasil berubah-ubah antar foto) dan **rangka/dudukan bengkok** (generator miring tetap; pita yang terjauh dari generator paling mundur; tidak pulih penuh dengan geser/putar). Rangka yang bergeser lurus polanya sama dengan generator bergeser; cirinya baut slot sudah mentok. Ditambah langkah "Cek rangka dan bracket generator".
 
-Pertanyaan pengguna: memasukkan **setting kontrol generator** sebagai parameter. **Belum dikerjakan**: daftar setting kontrol generator 620DV belum diketahui (pencarian publik 18 Des 2026 tidak menemukan dokumentasi Rapiscan). Menunggu daftar atau foto menu dari pengguna.
+Pertanyaan pengguna: memasukkan **setting kontrol generator** sebagai parameter. Daftar lengkap setting kontrol generator 620DV belum diketahui (pencarian publik 18 Des 2026 tidak menemukan dokumentasi Rapiscan). Menunggu daftar atau foto menu dari pengguna.
+
+- **HTR STBY** (fakta dari pengguna: angka yang bisa disetel di kontrol generator) — ditambahkan 18 Des 2026. Arti "pemanas filamen siaga" adalah dugaan dari paten generator X-ray umum (US 5,708,694; US 4,809,310). Di simulator: slider relatif terhadap nilai biasa (−50..+50%), grafik kenaikan mA, tombol "Nyalakan X-ray" yang menganimasikan 2 detik pertama. Model: hanya kecepatan naik yang berubah, bentuk jejak tidak (`rampOutput` di `model.mjs`; konstanta waktu dibuat-buat).
 
 
 

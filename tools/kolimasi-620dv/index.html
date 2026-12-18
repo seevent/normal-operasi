@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panduan kolimasi 620DV</title>
-<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view berdasarkan layar Array Response. Berisi simulator interaktif: geser slider tiap penyebab (keluaran generator, geser generator, putar kolimator, lubang kolimator cacat, baut dudukan longgar, rangka generator bengkok, kotoran di celah, detektor rusak, kaki tidak rata) dan lihat bentuk jejak merah-biru di layar tiruan serta skema fisik pancaran. Dilengkapi langkah kerja berurutan dan tabel pembeda penyebab.">
+<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view berdasarkan layar Array Response. Berisi simulator interaktif: geser slider tiap penyebab (keluaran generator, HTR STBY, geser generator, putar kolimator, lubang kolimator cacat, baut dudukan longgar, rangka generator bengkok, kotoran di celah, detektor rusak, kaki tidak rata) dan lihat bentuk jejak merah-biru di layar tiruan serta skema fisik pancaran. Dilengkapi langkah kerja berurutan dan tabel pembeda penyebab.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -135,13 +135,14 @@ a{color:var(--acc)}
       <div><span class="tag f">Fakta</span> 620DV menghasilkan dua view sekaligus (vertikal dan horizontal). <span class="cap">Sumber: <a href="https://www.rapiscansystems.com/en/products/rapiscan-620dv">halaman produk Rapiscan</a>.</span></div>
       <div><span class="tag f">Fakta</span> Sinyal detektor paling besar bila tengah kolimator sejajar dengan detektor (prinsip umum, bukan khusus Rapiscan). <span class="cap">Sumber: <a href="https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4734988">paten US 4,734,988</a>.</span></div>
       <div><span class="tag f">Fakta</span> Benda menyerap sinar energi rendah lebih banyak daripada energi tinggi. Karena itu kotoran membuat jejak merah (energi rendah) mundur lebih jauh dari biru. Bahwa merah = energi rendah di layar ini adalah <span class="tag d">Dugaan</span>.</div>
+      <div><span class="tag f">Fakta</span> HTR STBY adalah angka yang bisa disetel di kontrol generator. <span class="cap">Sumber: teknisi pengguna.</span> Artinya pemanas filamen dalam keadaan siaga (dijaga hangat tanpa memancarkan sinar) adalah <span class="tag d">Dugaan</span> dari paten generator X-ray umum (<a href="https://patents.google.com/patent/US5708694">US 5,708,694</a>, <a href="https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4809310">US 4,809,310</a>), bukan dari manual Rapiscan.</div>
       <div><span class="tag d">Dugaan</span> Jumlah papan (10), jumlah kanal per papan (12), detektor berbentuk L, dan besar perubahan per takik di simulator adalah angka ilustrasi.</div>
     </div>
   </div>
 </section>
 
 <script type="module">
-import { simulate, screenX, DEFAULTS, N_BOARDS, CH, SRC, BOARD_POS } from './model.mjs';
+import { simulate, screenX, rampOutput, DEFAULTS, N_BOARDS, CH, SRC, BOARD_POS } from './model.mjs';
 {
 const S = { ...DEFAULTS };
 const fmt = (x, d = 1) => (x > 0 ? '+' : '') + x.toFixed(d).replace('.', ',');
@@ -150,6 +151,8 @@ const TAGF = '<span class="tag f">Fakta</span>', TAGD = '<span class="tag d">Dug
 const P = [
   { id: 'out', name: 'Keluaran generator (kV/mA)', min: 0, max: 100, step: 5, def: 100, ex: { out: 60 }, val: (s) => s.out + '% normal',
     sg: 'Semua pita mundur ke kiri bersamaan, jejak tetap lurus. Di 0% (X-ray mati) jejak menempel di kiri.', t: TAGD },
+  { id: 'htr', name: 'HTR STBY (heater standby)', min: -50, max: 50, step: 5, def: 0, ex: { htr: -40 }, val: (s) => fmt(s.htr, 0) + '% dari biasa', curve: true,
+    sg: 'Pemanas filamen saat X-ray belum memancar. Tidak mengubah bentuk jejak: setelah X-ray dinyalakan semua pita naik ke kanan bersama, hanya kecepatannya yang berbeda. Lebih rendah dari biasa → naik lebih lambat. Lebih tinggi → lebih cepat, tapi umur filamen bisa lebih pendek. Satuan dan nilai normal 620DV tidak saya ketahui; catat nilai aslinya sebelum mengubah.', t: TAGD },
   { id: 'shift', name: 'Generator bergeser (baut slot)', min: -3, max: 3, step: 0.5, def: 0, ex: { shift: 2 }, val: (s) => fmt(s.shift) + ' takik',
     sg: 'Semua pita mundur ke kiri kira-kira sama banyak, merah dan biru bersama. Pulih saat generator digeser ke arah yang benar.', t: TAGD },
   { id: 'rot', name: 'Kolimator terputar (cincin)', min: -3, max: 3, step: 0.5, def: 0, ex: { rot: 2 }, val: (s) => fmt(s.rot) + ' takik',
@@ -178,13 +181,14 @@ ctl.innerHTML = P.map((p) => {
       <label for="detType">Jenis</label><select id="detType"><option value="mati">mati</option><option value="lemah">lemah</option><option value="berisik">berisik</option><option value="merah">hanya merah mati</option></select></div>`;
   } else {
     inner = `<input type="range" id="${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${S[p.id]}" aria-label="${p.name}">` +
+      (p.curve ? `<svg id="htrc" viewBox="0 0 300 96" role="img" aria-label="Kenaikan mA setelah X-ray dinyalakan" style="margin-top:6px"></svg><div class="btns" style="margin-top:4px"><button class="solid" id="xon">Nyalakan X-ray</button></div>` : '') +
       (p.pos ? `<div class="row2"><label for="${p.pos}">Letak (pita 1 → 10)</label><input type="range" id="${p.pos}" min="-0.95" max="0.95" step="0.05" value="${S[p.pos]}" style="flex:1"></div>` : '');
   }
   return `<div class="p" id="c-${p.id}"><div class="hd"><h3>${p.name}</h3><span class="v" id="v-${p.id}"></span></div>${inner}
     <p class="sg">${p.sg} ${p.t}</p><div class="btns" style="margin-top:8px"><button data-ex="${p.id}">Contoh</button></div></div>`;
 }).join('');
 
-const numIds = ['out', 'shift', 'rot', 'slit', 'slitPos', 'mount', 'frame', 'dirt', 'dirtPos', 'feet', 'detBoard'];
+const numIds = ['out', 'htr', 'shift', 'rot', 'slit', 'slitPos', 'mount', 'frame', 'dirt', 'dirtPos', 'feet', 'detBoard'];
 const sync = () => {
   for (const id of numIds) { const e = document.getElementById(id); if (e) e.value = S[id]; }
   document.getElementById('detType').value = S.detType;
@@ -197,7 +201,29 @@ ctl.addEventListener('input', (e) => {
 });
 ctl.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') { S.detBoard = Number(document.getElementById('detBoard').value); S.detType = document.getElementById('detType').value; draw(); } });
 const resetAll = () => { Object.assign(S, DEFAULTS, { seed: S.seed }); };
-const example = (id) => { resetAll(); Object.assign(S, P.find((p) => p.id === id).ex); sync(); draw(); document.getElementById('scr').scrollIntoView({ block: 'nearest' }); };
+const example = (id) => { resetAll(); Object.assign(S, P.find((p) => p.id === id).ex); sync(); draw(); document.getElementById('scr').scrollIntoView({ block: 'nearest' }); if (id === 'htr') xOn(); };
+let anim = 0;
+function xOn() {
+  cancelAnimationFrame(anim);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { S.t = 300; draw(); setTimeout(() => { S.t = null; draw(); }, 1500); return; }
+  const t0 = performance.now();
+  const step = (now) => { S.t = now - t0; if (S.t > 2200) { S.t = null; draw(); return; } draw(); anim = requestAnimationFrame(step); };
+  anim = requestAnimationFrame(step);
+}
+document.getElementById('xon').addEventListener('click', xOn);
+function drawHtr() {
+  const X = (t) => 30 + (t / 2000) * 262, Y = (v) => 70 - v * 60;
+  const line = (h) => Array.from({ length: 41 }, (_, i) => { const t = i * 50; return `${X(t)},${Y(rampOutput(t, h))}`; }).join(' ');
+  let g = `<line x1="30" y1="70" x2="292" y2="70" stroke="currentColor" opacity=".3"/><line x1="30" y1="10" x2="30" y2="70" stroke="currentColor" opacity=".3"/>
+    <text x="26" y="14" font-size="11" fill="currentColor" text-anchor="end">mA</text><text x="292" y="90" font-size="11" fill="currentColor" text-anchor="end">2 detik setelah X-ray nyala</text><text x="30" y="90" font-size="11" fill="currentColor">0</text>
+    <polyline points="${line(0)}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/>`;
+  if (S.htr !== 0) g += `<polyline points="${line(S.htr)}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`;
+  g += `<text x="${X(420)}" y="${Y(rampOutput(420, 0)) - 6}" font-size="11" fill="currentColor">biasa</text>`;
+  if (S.htr !== 0) g += `<text x="${X(900)}" y="${Y(rampOutput(900, S.htr)) + 16}" font-size="11" fill="var(--acc)">setting ini</text>`;
+  if (S.t != null) g += `<line x1="${X(Math.min(S.t, 2000))}" x2="${X(Math.min(S.t, 2000))}" y1="10" y2="70" stroke="var(--acc)" stroke-width="1.5"/>`;
+  document.getElementById('htrc').innerHTML = g;
+}
+const simNow = () => simulate({ ...S, out: S.t == null ? S.out : S.out * rampOutput(S.t, S.htr) });
 ctl.addEventListener('click', (e) => { const b = e.target.closest('[data-ex]'); if (b) example(b.dataset.ex); });
 document.getElementById('reshoot').addEventListener('click', () => { S.seed++; draw(); });
 document.getElementById('reset').addEventListener('click', () => { resetAll(); sync(); draw(); });
@@ -280,20 +306,21 @@ function drawStrip(sim) {
 }
 
 function draw() {
-  const sim = simulate(S);
+  const sim = simNow();
+  drawHtr();
   for (const p of P) {
     document.getElementById('v-' + p.id).textContent = p.val(S);
     document.getElementById('c-' + p.id).classList.toggle('on', isOn(p));
   }
   const a = sim.boards.map((b) => (b.red + b.blue) / 2);
-  document.getElementById('sum').textContent = `foto #${S.seed} · pita terlemah ${a.indexOf(Math.min(...a)) + 1} · selisih terkuat–terlemah ${((Math.max(...a) - Math.min(...a)) * 100).toFixed(0)}%`;
+  document.getElementById('sum').textContent = `${S.t != null ? 'X-ray nyala ' + Math.round(S.t) + ' ms · ' : ''}foto #${S.seed} · pita terlemah ${a.indexOf(Math.min(...a)) + 1} · selisih terkuat–terlemah ${((Math.max(...a) - Math.min(...a)) * 100).toFixed(0)}%`;
   drawScreen(sim); drawPhy(sim); drawStrip(sim);
 }
 
 // ----- langkah kerja -----
 const STEPS = [
   ['Catat kondisi awal', 'Foto layar <i>Array Response</i> dan catat angka kV/mA di bagian bawah layar. Foto ini jadi pembanding untuk setiap langkah berikutnya.', null],
-  ['Cek keluaran generator', 'Bandingkan kV/mA dengan catatan mesin yang sama saat masih normal (log atau laporan kalibrasi). Bila jauh lebih rendah, masalahnya di generator atau catu daya, bukan posisi. Saya tidak tahu nilai normal 620DV; pakai catatan mesin Anda.', 'out'],
+  ['Cek keluaran generator', 'Bandingkan kV/mA dengan catatan mesin yang sama saat masih normal (log atau laporan kalibrasi). Bila jauh lebih rendah, masalahnya di generator atau catu daya, bukan posisi. Catat juga nilai HTR STBY dan setting lain di kontrol generator; jangan diubah tanpa manual. Saya tidak tahu nilai normal 620DV; pakai catatan mesin Anda.', 'out'],
   ['Bersihkan celah pancaran di tunnel', 'X-ray mati. Bersihkan celah atau tutup celah tempat pancaran keluar dari benda, debu tebal, stiker, atau lakban. Foto ulang. Bila lekukan hilang, penyebabnya kotoran.', 'dirt'],
   ['Cek kaki mesin', 'Letakkan waterpass di rangka atau belt, memanjang dan melintang. Tekan tiap sudut mesin: tidak boleh goyang. Setel kaki sampai rata dan semua kaki menapak, lalu foto ulang.', 'feet'],
   ['Cek dudukan generator', 'X-ray mati, kencangkan baut slot (tandai dulu posisinya dengan spidol). Nyalakan, lalu foto 2–3 kali tanpa mengubah apa pun. Bila hasilnya berubah-ubah, dudukan masih longgar.', 'mount'],
@@ -309,6 +336,7 @@ document.getElementById('steps').addEventListener('click', (e) => { const b = e.
 // ----- tabel pembeda -----
 const ROWS = [
   ['Keluaran generator turun', 'Semua pita mundur ke kiri bersama, tetap lurus', 'Turun bersama', 'Generator atau catu daya diperbaiki; angka kV/mA rendah'],
+  ['HTR STBY tidak sesuai', 'Semua pita lambat naik ke kanan sesaat setelah X-ray nyala, lalu normal', 'Naik bersama', 'Nilai HTR STBY dikembalikan ke nilai biasa'],
   ['Generator bergeser', 'Semua pita mundur kira-kira sama banyak', 'Turun bersama', 'Baut slot digeser'],
   ['Kolimator terputar', 'Pita ujung mundur, pita tengah tetap', 'Turun bersama', 'Cincin kolimator diputar'],
   ['Lubang kolimator tidak presisi', 'Lekukan lokal di beberapa pita', 'Turun sama besar', 'Tidak hilang saat dibersihkan atau digeser; terlihat saat lubang diperiksa'],
@@ -321,7 +349,7 @@ const ROWS = [
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 document.getElementById('tbl').innerHTML = ROWS.map((r, i) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}${r[0].startsWith('Kotoran') ? ' <span class="tag f">Fakta fisika</span>' : ''}</td><td>${esc(r[3])}</td><td><span class="tag d">Dugaan</span></td></tr>`).join('');
 
-const ro = new ResizeObserver(() => drawScreen(simulate(S)));
+const ro = new ResizeObserver(() => drawScreen(simNow()));
 ro.observe(cv);
 sync();
 draw();
