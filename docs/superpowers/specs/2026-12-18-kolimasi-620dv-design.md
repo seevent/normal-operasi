@@ -1,6 +1,6 @@
 # Desain: Alat Bantu Kolimasi Rapiscan 620DV
 
-Status: **bagian 1 (panduan + simulator) dibuat 18 Des 2026**; bagian 2 (ukur dari foto + saran takik) masih menunggu persetujuan.
+Status: **bagian 1 (panduan + simulator) dibuat 18 Des 2026**; **bagian 2 (ukur dari foto + saran takik) dibuat 18 Des 2026** atas permintaan pengguna ("munculkan saja hasil inputan foto, garis rekomendasi hasil perbaikan, dan langkah perbaikannya").
 
 ## Bagian 1 — Panduan pemula + simulator semua penyebab (dibuat 18 Des 2026)
 
@@ -29,6 +29,8 @@ Pertanyaan pengguna: memasukkan **setting kontrol generator** sebagai parameter.
 Revisi 18 Des 2026 (permintaan pengguna "pakai foto ini sebagai simulasi"): foto layar pengguna diukur dengan `ekstrak_foto.py` (masker warna hijau/merah/biru, tepi grafik diluruskan dengan garis, sisa 1,7 px) menjadi 10 pita × 12 kanal posisi merah dan biru (`foto-1.mjs`). Halaman menambah tampilan **Foto Anda** dan **Tumpuk** (tiruan + titik foto), panel temuan per pita, dan tombol **Cari kombinasi terdekat** (`fitPhoto`: geser + putar + rangka). Hasil pada foto ini: sisa beda bentuk 33% dari garis lurus; angka tidak unik dan arah geser tidak bisa ditentukan dari satu foto (sinyal simetris terhadap |offset|), jadi bukan diagnosis. Batas metode: tepi kanan grafik terpotong di foto, tinggi pita dianggap sama, piksel merah lebih bising. Bagian 2 (unggah foto sendiri + saran takik dari uji geser) belum dibuat, menunggu persetujuan.
 
 Revisi 18 Des 2026 (permintaan pengguna): di halaman, tes, dan skrip ekstrak, kata **"pita"** diganti **"detektor"** (Detektor 1–10 = sepuluh pita hijau di layar). Di dokumen ini kata "pita" tetap dipakai untuk catatan lama dan berarti hal yang sama.
+
+Revisi 18 Des 2026 (bagian 2 dibuat): bagian **Hasil foto layar Anda** jadi bagian pertama halaman. Pengguna memilih jenis foto (awal, setelah bersihkan celah, setelah setel kaki, foto ulang tanpa ubah, uji geser + takik, uji putar + takik, akhir) lalu mengunggah foto. `analisis.mjs` membaca foto di browser (port dari `ekstrak_foto.py`, diperkecil ke maks. 1600 px; tepi kiri dilanjutkan melewati celah kecil; aturan merah dilonggarkan menjadi R>110, R>G+50, R>B+40 karena foto JPEG kecil membuat merah lebih gelap; foto diterima bila ≥7 dari 10 detektor terbaca). Ditampilkan: jejak foto, **garis target** lurus tegak setinggi detektor terkuat (letak = dugaan), foto sebelumnya abu-abu, perubahan Δ per detektor, dan 9 langkah perbaikan dengan kotak "Terukur" dari foto pengguna. Saran takik = maksimin parabola per detektor (sesuai rancangan); status ditolak: kurang dari 3 posisi, terbaik di ujung rentang, atau datar (beda < 0,5% lebar). Detektor bisa diabaikan (mis. papan yang diduga rusak). Foto disimpan diperkecil di localStorage saja. Bagian "Foto Anda/Tumpuk" dan "Cari kombinasi terdekat" dihapus dari simulator (bersama `matchScore`/`fitPhoto`), karena hasilnya tidak bisa jadi diagnosis. Pembuktian: tes foto buatan (posisi diketahui, galat < 1% lebar); foto contoh 960 px di browser cocok dengan bacaan Python atas foto asli 1600 px dalam 3,4% lebar per detektor, tetapi hanya 31/120 kanal terbaca sehingga lompatan batas detektor tidak terdeteksi di ukuran itu — halaman menyebutkannya. Belum diuji dengan foto HP baru dari mesin.
 
 
 

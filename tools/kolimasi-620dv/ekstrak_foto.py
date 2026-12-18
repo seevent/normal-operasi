@@ -13,7 +13,8 @@ Metode:
   (tepi kiri sampai tepi foto, karena tepi kanan grafik terpotong). Kanal dengan
   kurang dari 3 piksel dikosongkan (null).
 Batas: skala horizontal hanya relatif; koreksi perspektif hanya dari garis tepi.
-Ambang warna disetel untuk foto contoh 17 Des 2026 (1600x1200).
+Ambang warna disetel untuk foto contoh 17 Des 2026 (1600x1200). Pembaca di browser
+(analisis.mjs) memakai aturan merah yang lebih longgar untuk foto JPEG yang lebih kecil.
 """
 import sys, json
 import numpy as np

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panduan kolimasi 620DV</title>
-<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view berdasarkan layar Array Response. Berisi simulator interaktif: geser slider tiap penyebab (keluaran generator, HTR STBY, geser generator, putar kolimator, lubang kolimator cacat, baut dudukan longgar, rangka generator bengkok, kotoran di celah, detektor rusak, kaki tidak rata) dan lihat bentuk jejak merah-biru di layar tiruan serta skema fisik pancaran. Dilengkapi langkah kerja berurutan, tabel pembeda penyebab, dan perbandingan dengan foto layar contoh: jejak foto diukur per detektor dan dicocokkan dengan simulator.">
+<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view dari layar Array Response. Unggah foto layar: halaman membaca jejak merah-biru per detektor, menggambar garis target lurus, dan menyusun langkah perbaikan serta saran takik dari foto uji geser dan putar. Ada juga simulator penyebab, langkah kerja, dan tabel pembeda.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121016);--ink:light-dark(#14111c,#eeeaf5);--mute:light-dark(#5b5668,#a7a1b5);--line:light-dark(#e6e0f0,#2c2738);--card:light-dark(#faf7ff,#1b1722);--acc:light-dark(#6d28d9,#b69cff);--acc2:light-dark(#ede5ff,#2a2140);--ok:light-dark(#15803d,#4ade80);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171);--fact:light-dark(#dcfce7,#163322);--factk:light-dark(#166534,#86efac);--gues:light-dark(#fef3c7,#3a2d0d);--guesk:light-dark(#92400e,#fcd34d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Fira Sans",system-ui,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
@@ -27,9 +27,9 @@ p{margin:0 0 10px;max-width:70ch}
 .nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .nav a{color:#e9e2ff;border:1px solid #4b3b77;border-radius:999px;padding:8px 14px;text-decoration:none;font-size:14px}
 .nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.sim{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"scr ctl" "fot ctl" "phy ctl" "stp ctl";grid-template-rows:auto auto auto 1fr;gap:14px 20px;align-items:start}
-#a-scr{grid-area:scr}#a-fot{grid-area:fot}#a-phy{grid-area:phy}#a-stp{grid-area:stp}#a-ctl{grid-area:ctl;align-self:stretch}
-@media(max-width:900px){.sim{grid-template-columns:minmax(0,1fr);grid-template-areas:"scr" "fot" "ctl" "phy" "stp"}#a-scr{position:sticky;top:0;z-index:2;padding:8px}#a-scr h3,.screenbar .lg{display:none}}
+.sim{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"scr ctl" "phy ctl" "stp ctl";grid-template-rows:auto auto 1fr;gap:14px 20px;align-items:start}
+#a-scr{grid-area:scr}#a-phy{grid-area:phy}#a-stp{grid-area:stp}#a-ctl{grid-area:ctl;align-self:stretch}
+@media(max-width:900px){.sim{grid-template-columns:minmax(0,1fr);grid-template-areas:"scr" "ctl" "phy" "stp"}#a-scr{position:sticky;top:0;z-index:2;padding:8px}#a-scr h3,.screenbar .lg{display:none}}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 .cap{font-size:13px;color:var(--mute);margin:6px 0 0}
 canvas{display:block;width:100%;border-radius:10px}
@@ -68,6 +68,12 @@ a{color:var(--acc)}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
 .seg{display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap}.seg button{min-height:36px;padding:4px 12px;font-size:14px}.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
 .fb{display:grid;grid-template-columns:6.4em minmax(0,1fr) 8.6em;gap:8px;align-items:center;font-size:14px;margin:3px 0}.fb .tr{position:relative;height:18px;background:#0e8f31;border-radius:4px}.fb .tr i{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px}.fb .tr .r{background:#ff3b2f;border-radius:50%}.fb .tr .b{background:#1f3dff;border-radius:2px}.fb b{white-space:nowrap}.fb span{font:500 13px "Fira Code",monospace;color:var(--mute)}
+.hs{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"scr add";gap:14px 20px;align-items:start}#h-s{grid-area:scr}#h-a{grid-area:add}#h-p{margin-top:14px}.steps.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}@media(max-width:900px){.hs{grid-template-columns:minmax(0,1fr);grid-template-areas:"add" "scr"}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chip{display:inline-flex;align-items:stretch;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}.chip button{border:0;border-radius:0;font-weight:500;font-size:14px;text-align:start}.chip button[aria-pressed=true]{background:var(--acc);color:var(--bg)}.chip .del{padding:8px 12px;border-inline-start:1px solid var(--line);font-size:18px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.filebtn{display:inline-flex;align-items:center;font:600 15px "Fira Sans",sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--acc);color:var(--bg);cursor:pointer}.filebtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+input[type=number]{font:16px "Fira Sans",sans-serif;width:6em;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.fb .dk{min-height:44px;padding:4px 6px;border:0;color:var(--ink);font-weight:600;font-size:14px;text-align:start;white-space:nowrap}.fb.off .dk{text-decoration:line-through;color:var(--mute)}.fb.off .tr{opacity:.35}.fb .tr .t{top:-3px;bottom:-3px;height:auto;width:0;margin:0;border-left:2px dashed #ffd0cc}.fb .tr .t.b2{border-color:#c9d2ff}
+.res{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}.res .k{margin:2px 0}
 .find{margin:10px 0;padding-left:20px;font-size:15px}.find li{margin:6px 0}.foto{display:block;max-width:100%;border-radius:10px;margin:8px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -78,32 +84,54 @@ a{color:var(--acc)}
 <header class="band top">
   <div class="in">
     <h1>Panduan kolimasi 620DV</h1>
-    <p class="lead">Cocokkan bentuk jejak merah–biru di layar <i>Array Response</i> dengan penyebabnya, lalu perbaiki mulai dari yang paling mudah. Simulator di bawah memperlihatkan bentuk tiap penyebab.</p>
+    <p class="lead">Cocokkan bentuk jejak merah–biru di layar <i>Array Response</i> dengan penyebabnya, lalu perbaiki mulai dari yang paling mudah. Mulai dengan memotret layar: halaman membaca jejaknya dan menyusun langkah perbaikan.</p>
     <div class="safe"><div><b>Keselamatan dulu.</b> Matikan X-ray (kunci di posisi off) sebelum menyentuh baut generator, cincin kolimator, celah pancaran, atau kaki mesin. Pekerjaan ini hanya untuk petugas yang berwenang menurut aturan proteksi radiasi di tempat Anda. Sesudah menyetel, ukur kebocoran radiasi dengan survey meter.</div></div>
-    <nav class="nav"><a href="#simulator">Simulator</a><a href="#langkah">Langkah kerja</a><a href="#pembeda">Tabel pembeda</a><a href="#fakta">Fakta &amp; dugaan</a></nav>
+    <nav class="nav"><a href="#hasil">Hasil foto</a><a href="#simulator">Simulator</a><a href="#langkah">Langkah kerja</a><a href="#pembeda">Tabel pembeda</a><a href="#fakta">Fakta &amp; dugaan</a></nav>
   </div>
 </header>
 
-<section class="band" id="simulator">
+<section class="band" id="hasil">
   <div class="in">
-    <h2>Simulator: ubah penyebab, lihat bentuk jejaknya</h2>
+    <h2>Hasil foto layar Anda</h2>
+    <p>Potret layar <i>Array Response</i> lurus dari depan, seluruh grafik hijau masuk foto. Pilih jenis fotonya dulu, lalu ambil atau pilih foto. Jejak ke <b>kanan = sinyal kuat</b>.</p>
+    <div class="hs">
+        <div class="panel" id="h-a">
+          <h3>Tambah foto</h3>
+          <div class="row2"><label for="h-kind">Jenis foto</label><select id="h-kind"><option value="awal">Foto awal</option><option value="bersih">Setelah bersihkan celah</option><option value="kaki">Setelah setel kaki</option><option value="ulang">Foto ulang tanpa mengubah apa pun</option><option value="geser">Uji geser generator</option><option value="putar">Uji putar kolimator</option><option value="akhir">Foto akhir</option></select><span id="h-tk" class="row2" style="margin:0"><label for="h-takik">Posisi takik</label><input id="h-takik" type="number" step="0.5" value="0"></span></div>
+          <div class="btns" style="margin-top:10px"><label class="filebtn">Ambil / pilih foto layar<input type="file" id="h-file" class="vh" accept="image/*"></label></div>
+          <p id="h-msg" class="cap" role="status"></p>
+          <div id="h-list" class="chips"></div>
+          <p class="cap">Foto disimpan diperkecil, hanya di browser ini. Foto contoh 17 Des 2026 selalu ada sebagai pembanding.</p>
+          <div class="btns"><button id="h-clear">Hapus semua foto saya</button></div>
+        </div>
+        <div class="panel" id="h-s">
+          <h3 id="h-nama">–</h3>
+          <canvas id="hcv" height="300" aria-label="Jejak merah dan biru dari foto, dengan garis target putus-putus"></canvas>
+          <p class="cap">Garis putus-putus = <b>target</b>: jejak lurus tegak di semua detektor <span class="tag f">Fakta dari Anda</span> (pas = lurus sejajar). Letak kiri–kanannya diambil dari detektor terkuat di foto ini <span class="tag d">Dugaan</span>, karena sinyal maksimum mesin belum diketahui. <span id="h-vs"></span></p>
+          <p class="cap">Ketuk nama detektor untuk mengabaikannya (misalnya papan yang diduga rusak); target dan saran takik dihitung ulang tanpa detektor itu.</p>
+          <div id="hbars"></div>
+          <ul class="find" id="hfind"></ul>
+          <details><summary>Lihat foto (diperkecil)</summary><img id="himg" class="foto" alt="Foto layar yang dipilih"></details>
+          <p class="cap">Cara membaca: tepi grafik dicari otomatis dan diluruskan dengan garis; tinggi grafik dibagi rata jadi 10 detektor × 12 kanal <span class="tag d">Dugaan</span>; tiap kanal = median posisi piksel merah/biru, dalam % lebar grafik yang terlihat. Ambang warna disetel dari satu foto contoh; foto silau atau miring jauh bisa gagal terbaca.</p>
+        </div>
+    </div>
+        <div class="panel" id="h-p">
+          <h3>Langkah perbaikan untuk mencapai garis target</h3>
+          <p class="cap">Urutan dari yang paling mudah. Kotak "Terukur" dihitung dari foto Anda; foto tiap langkah dengan jenis yang sesuai.</p>
+          <ol class="steps two" id="h-steps"></ol>
+        </div>
+  </div>
+</section>
+
+<section class="band alt" id="simulator">
+  <div class="in">
+    <h2>Simulator: belajar bentuk jejak tiap penyebab</h2>
     <p>Geser slider atau tekan <b>Contoh</b> di tiap penyebab. Layar tiruan dan skema fisik berubah langsung. Jejak ke <b>kanan = sinyal kuat</b>; X-ray mati = jejak di kiri.</p>
     <div class="sim">
         <div class="panel" id="a-scr">
           <h3>Layar Array Response</h3>
-          <div class="seg" role="group" aria-label="Tampilan layar"><button id="v-sim" aria-pressed="true">Tiruan</button><button id="v-foto" aria-pressed="false">Foto Anda</button><button id="v-tumpuk" aria-pressed="false">Tumpuk</button></div>
           <canvas id="scr" height="300" aria-label="Layar Array Response tiruan"></canvas>
           <div class="screenbar"><span id="sum">–</span><span class="lg">merah = energi rendah · biru = energi tinggi</span></div>
-        </div>
-        <div class="panel" id="a-fot">
-          <h3>Foto Anda (17 Des 2026, 0.992 mA / 158.8 kV): yang terbaca</h3>
-          <details><summary>Lihat foto asli</summary><img class="foto" src="foto-1.jpg" alt="Foto layar Array Response dari teknisi"></details>
-          <p class="cap">Posisi jejak per detektor, dalam % lebar grafik yang terlihat di foto (makin kanan = sinyal makin kuat). Bulat merah = energi rendah, kotak biru = energi tinggi.</p>
-          <div id="fbars"></div>
-          <ul class="find" id="ffind"></ul>
-          <div class="btns"><button class="solid" id="fit">Cari kombinasi terdekat (geser + putar + rangka)</button></div>
-          <p id="fitres" class="cap"></p>
-          <p class="cap">Cara membaca foto: tepi grafik dicari otomatis dan kemiringan foto diluruskan dengan garis tepi (sisa ±1,7 piksel). Tinggi grafik dibagi rata jadi 10 detektor × 12 kanal; tiap kanal = median posisi piksel merah/biru. Batas: tepi kanan grafik terpotong foto, jadi skala kiri–kanan hanya relatif; detektor dianggap sama tinggi; piksel merah lebih sedikit sehingga lebih berderau.</p>
         </div>
         <div class="panel" id="a-phy">
           <h3>Skema fisik pancaran (tampak depan)</h3>
@@ -123,7 +151,7 @@ a{color:var(--acc)}
   </div>
 </section>
 
-<section class="band alt" id="langkah">
+<section class="band" id="langkah">
   <div class="in">
     <h2>Langkah kerja untuk pemula</h2>
     <p>Urutannya dari yang paling mudah dan paling aman. Setelan geometri (langkah 7 dan 8) dikerjakan paling akhir, karena menyetel generator saat dudukannya longgar atau celahnya kotor hanya membuang waktu. Setiap selesai satu langkah, foto layar lagi dan bandingkan.</p>
@@ -131,7 +159,7 @@ a{color:var(--acc)}
   </div>
 </section>
 
-<section class="band" id="pembeda">
+<section class="band alt" id="pembeda">
   <div class="in">
     <h2>Tabel pembeda penyebab</h2>
     <p>Kuncinya: lihat <b>di mana</b> kelainannya, <b>apakah merah dan biru sama</b>, dan <b>setelan apa yang mengubahnya</b>.</p>
@@ -139,7 +167,7 @@ a{color:var(--acc)}
   </div>
 </section>
 
-<section class="band alt" id="fakta">
+<section class="band" id="fakta">
   <div class="in">
     <h2>Apa yang fakta, apa yang dugaan</h2>
     <p>Manual servis 620DV tidak ditemukan di sumber publik, jadi sebagian besar pola di halaman ini adalah <span class="tag d">Dugaan</span> dari prinsip geometri dan fisika, belum dibandingkan dengan mesin nyata. Uji di mesin Anda sebelum dijadikan pegangan.</p>
@@ -156,11 +184,9 @@ a{color:var(--acc)}
 </section>
 
 <script type="module">
-import { FOTO_1 } from './foto-1.mjs';
-import { simulate, screenX, rampOutput, matchScore, fitPhoto, DEFAULTS, N_BOARDS, CH, SRC, BOARD_POS } from './model.mjs';
+import { simulate, screenX, rampOutput, DEFAULTS, N_BOARDS, CH, SRC, BOARD_POS } from './model.mjs';
 {
 const S = { ...DEFAULTS };
-let view = 'sim', score = null;
 const fmt = (x, d = 1) => (x > 0 ? '+' : '') + x.toFixed(d).replace('.', ',');
 const TAGF = '<span class="tag f">Fakta</span>', TAGD = '<span class="tag d">Dugaan</span>';
 
@@ -253,34 +279,15 @@ function drawScreen(sim) {
   const bh = h / N_BOARDS, ch = bh / CH;
   for (let i = 0; i < N_BOARDS; i++) { c.fillStyle = i % 2 ? '#13b33f' : '#0e8f31'; c.fillRect(0, i * bh, w, bh); }
   c.fillStyle = 'rgba(255,255,255,.65)'; c.fillRect(w * 0.06 - 1, 0, 1, h);
-  if (view === 'foto') {
-    FOTO_1.bins.forEach((m, j) => {
-      const y = j * ch;
-      if (m.red != null) { c.fillStyle = '#ff3b2f'; c.fillRect(m.red * w - 2, y, 4, Math.max(1.5, ch - 0.5)); }
-      if (m.blue != null) { c.fillStyle = '#1f3dff'; c.fillRect(m.blue * w - 3, y, 6, Math.max(1.5, ch - 0.5)); }
-    });
-  } else sim.channels.forEach((k, j) => {
+  sim.channels.forEach((k, j) => {
     const y = j * ch;
     const xr = screenX(k.red, 'red') * w, xb = screenX(k.blue, 'blue') * w;
     const jit = ((j * 37) % 7) - 3;
     c.fillStyle = '#ff3b2f'; c.fillRect(xr + jit, y, 4, Math.max(1.5, ch - 0.5));
     c.fillStyle = '#1f3dff'; c.fillRect(xb - jit, y, 6, Math.max(1.5, ch - 0.5));
   });
-  if (view === 'tumpuk' && score) {
-    FOTO_1.bins.forEach((m, j) => {
-      const y = j * ch + ch / 2;
-      for (const k of ['red', 'blue']) {
-        const mp = score.maps[k];
-        if (m[k] == null || !(mp.b > 1e-6)) continue;
-        const x = screenX((m[k] - mp.a) / mp.b, k) * w;
-        c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fillStyle = '#ffffff'; c.fill();
-        c.lineWidth = 1.2; c.strokeStyle = k === 'red' ? '#b91c1c' : '#1e3a8a'; c.stroke();
-      }
-    });
-  }
   c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '11px Fira Sans, sans-serif';
   for (let i = 0; i < N_BOARDS; i++) c.fillText(String(i + 1), w - 18, i * bh + bh / 2 + 4);
-  if (view !== 'sim') { c.font = '600 12px Fira Sans, sans-serif'; c.fillText(view === 'foto' ? 'FOTO ANDA (diluruskan)' : 'TIRUAN + titik putih = foto Anda', 8, h - 8); }
 }
 
 // ----- skema fisik -----
@@ -342,14 +349,13 @@ function drawStrip(sim) {
 
 function draw() {
   const sim = simNow();
-  score = matchScore(FOTO_1.bins, S);
   drawHtr();
   for (const p of P) {
     document.getElementById('v-' + p.id).textContent = p.val(S);
     document.getElementById('c-' + p.id).classList.toggle('on', isOn(p));
   }
   const a = sim.boards.map((b) => (b.red + b.blue) / 2);
-  document.getElementById('sum').textContent = `${S.t != null ? 'X-ray nyala ' + Math.round(S.t) + ' ms · ' : ''}foto #${S.seed} · detektor terlemah ${a.indexOf(Math.min(...a)) + 1} · selisih terkuat–terlemah ${((Math.max(...a) - Math.min(...a)) * 100).toFixed(0)}% · beda bentuk dengan foto Anda ${score.pct.toFixed(0)}%`;
+  document.getElementById('sum').textContent = `${S.t != null ? 'X-ray nyala ' + Math.round(S.t) + ' ms · ' : ''}foto #${S.seed} · detektor terlemah ${a.indexOf(Math.min(...a)) + 1} · selisih terkuat–terlemah ${((Math.max(...a) - Math.min(...a)) * 100).toFixed(0)}%`;
   drawScreen(sim); drawPhy(sim); drawStrip(sim);
 }
 
@@ -385,54 +391,12 @@ const ROWS = [
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 document.getElementById('tbl').innerHTML = ROWS.map((r, i) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}${r[0].startsWith('Kotoran') ? ' <span class="tag f">Fakta fisika</span>' : ''}</td><td>${esc(r[3])}</td><td><span class="tag d">Dugaan</span></td></tr>`).join('');
 
-// ----- foto Anda -----
-const bandMed = (k) => Array.from({ length: N_BOARDS }, (_, i) => {
-  const v = FOTO_1.bins.slice(i * CH, i * CH + CH).map((b) => b[k]).filter((x) => x != null).sort((p, q) => p - q);
-  return v.length ? v[Math.floor(v.length / 2)] : null;
-});
-const fr = bandMed('red'), fbl = bandMed('blue');
-const pc = (x) => (x * 100).toFixed(0) + '%';
-document.getElementById('fbars').innerHTML = fr.map((r, i) => `<div class="fb"><b>Detektor ${i + 1}</b><div class="tr"><i class="r" style="left:${(r / 0.5) * 100}%"></i><i class="b" style="left:${(fbl[i] / 0.5) * 100}%"></i></div><span>m ${pc(r)} · b ${pc(fbl[i])}</span></div>`).join('');
-function jumps(k) {
-  const v = FOTO_1.bins.map((b) => b[k]), out = [];
-  for (let i = 3; i < v.length - 2; i++) {
-    const A = v.slice(i - 3, i).filter((x) => x != null), B = v.slice(i, i + 3).filter((x) => x != null);
-    if (A.length >= 2 && B.length >= 2) out.push({ i, d: B.reduce((s, x) => s + x, 0) / B.length - A.reduce((s, x) => s + x, 0) / A.length });
-  }
-  const pick = [];
-  for (const o of out.sort((p, q) => Math.abs(q.d) - Math.abs(p.d))) if (pick.every((x) => Math.abs(x.i - o.i) >= 4)) pick.push(o);
-  return pick;
-}
-const jb = jumps('blue').slice(0, 2);
-const where = (i) => {
-  const nb = Math.round(i / CH), dist = Math.abs(i - nb * CH);
-  if (nb >= 1 && nb < N_BOARDS && dist <= 1) return `${dist ? '' : 'tepat '}di batas detektor ${nb}→${nb + 1}${dist ? ' (meleset 1 kanal dari 12)' : ''}`;
-  return `di dalam detektor ${Math.floor(i / CH) + 1}`;
-};
-const avgB = fr.map((r, i) => (r + fbl[i]) / 2), order = avgB.map((v, i) => [v, i + 1]).sort((p, q) => q[0] - p[0]);
-const flip = fbl.map((b, i) => (b < fr[i] ? i + 1 : 0)).filter(Boolean);
-const F = '<span class="tag f">Terukur</span>', D = '<span class="tag d">Dugaan</span>';
-document.getElementById('ffind').innerHTML = [
-  `${F} Paling kanan (sinyal terkuat): detektor ${order.slice(0, 2).map((o) => o[1]).join(' dan ')}. Paling kiri: detektor ${order.slice(-3).map((o) => o[1]).sort((p, q) => p - q).join(', ')}. Jejak tidak lurus, jadi belum pas.`,
-  `${F} Lompatan biru terbesar ${where(jb[0].i)} (${(jb[0].d * 100).toFixed(1).replace('.', ',')}% lebar), berikutnya ${where(jb[1].i)} (${(jb[1].d * 100).toFixed(1).replace('.', ',')}%).`,
-  flip.length ? `${F} Biru berada di kiri merah hanya di detektor ${flip.join(', ')}; di detektor lain biru selalu di kanan merah.` : '',
-  `${D} Pergeseran pancaran mengubah jejak secara halus dari detektor ke detektor, sedangkan lompatan yang jatuh tepat di batas detektor lebih cocok dengan masalah di tingkat papan: kalibrasi atau kerusakan papan detektor itu, atau dudukan papan itu sendiri. Lompatan yang hanya terjadi di biru condong ke kanal energi tinggi papan tersebut.`,
-  `<b>Cara memastikan:</b> (1) Bandingkan dengan layar Array Response 620DV lain di terminal yang sama (data aplikasi SSES T2 mencatat beberapa unit Rapiscan 620DV). (2) Lakukan geser uji generator: bila lompatan di batas detektor itu tetap sama besar walau generator digeser, penyebabnya papan, bukan arah pancaran.`,
-].filter(Boolean).map((t) => `<li>${t}</li>`).join('');
-document.getElementById('fit').addEventListener('click', () => {
-  const f = fitPhoto(FOTO_1.bins, ['shift', 'rot', 'frame']);
-  resetAll(); Object.assign(S, f.p); sync(); setView('tumpuk'); draw();
-  document.getElementById('fitres').innerHTML = `Kombinasi terdekat: geser ${fmt(f.p.shift)}, putar ${fmt(f.p.rot)}, rangka ${fmt(f.p.frame)} → beda bentuk masih ${f.pct.toFixed(0)}% (garis lurus = 100%). ${D} <b>Ini bukan diagnosis:</b> bentuknya tidak tertiru penuh, beberapa kombinasi angka bisa sama miripnya, arah tidak bisa ditentukan dari satu foto (kebalikannya sama mirip), dan hasilnya bergantung pada skema yang belum diverifikasi.`;
-  document.getElementById('scr').scrollIntoView({ block: 'nearest' });
-});
-function setView(v) { view = v; for (const id of ['sim', 'foto', 'tumpuk']) document.getElementById('v-' + id).setAttribute('aria-pressed', String(id === v)); drawScreen(simNow()); }
-for (const id of ['sim', 'foto', 'tumpuk']) document.getElementById('v-' + id).addEventListener('click', () => setView(id));
-
 const ro = new ResizeObserver(() => drawScreen(simNow()));
 ro.observe(cv);
 sync();
 draw();
 }
 </script>
+<script type="module" src="hasil.mjs"></script>
 </body>
 </html>
