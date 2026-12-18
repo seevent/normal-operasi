@@ -7,13 +7,25 @@
 export const N_BOARDS = 10;
 export const CH = 12; // kanal per papan (skema, jumlah asli belum diketahui)
 
+// Skema tampak depan (bukan ukuran asli): titik generator dan pusat tiap papan.
+// Papan 1-5 kolom kanan (bawah→atas), 6-10 baris atas (kanan→kiri).
+export const SRC = { x: 82, y: 236 };
+export const BOARD_POS = [
+  ...Array.from({ length: 5 }, (_, k) => ({ x: 352, y: 205 - k * 34 })),
+  ...Array.from({ length: 5 }, (_, k) => ({ x: 318 - k * 48, y: 48 })),
+];
+const dists = BOARD_POS.map((b) => Math.hypot(b.x - SRC.x, b.y - SRC.y));
+/** Jarak generator ke tiap papan, dinormalkan ke papan terjauh = 1 (skema). */
+export const BOARD_DIST = dists.map((d) => d / Math.max(...dists));
+
 export const DEFAULTS = {
   out: 100, // keluaran generator, % normal
   shift: 0, // geser generator, takik
   rot: 0, // putar kolimator, takik
   slit: 0, // penyempitan lubang kolimator, %
   slitPos: 0.3, // letak cacat di sepanjang kipas (-1..1)
-  mount: 0, // kelonggaran dudukan generator, %
+  mount: 0, // kelonggaran baut dudukan generator, %
+  frame: 0, // rangka/dudukan generator bengkok (generator miring tetap), -3..3
   dirt: 0, // kepadatan kotoran di celah pancaran, %
   dirtPos: -0.4, // letak kotoran di sepanjang kipas (-1..1)
   detBoard: 0, // papan detektor rusak (0 = tidak ada)
@@ -39,9 +51,17 @@ const bell = (x, w) => Math.exp(-((x / w) ** 2));
 const clamp = (v) => Math.max(0, Math.min(1.1, v));
 
 /** Geser bidang pancaran di posisi u (-1..1 sepanjang kipas), dalam setengah lebar detektor. */
-export function beamOffset(p, u, js = 0, jr = 0) {
+export function beamOffset(p, u, js = 0, jr = 0, dist = 1) {
   const f = p.feet / 3;
-  return 0.45 * (p.shift + js) + 0.55 * (p.rot + jr) * u + 0.35 * f + 0.3 * f * u;
+  return 0.45 * (p.shift + js) + 0.55 * (p.rot + jr) * u + 0.35 * f + 0.3 * f * u + 0.5 * p.frame * dist;
+}
+
+/** Jarak generator (dinormalkan) di posisi u, diinterpolasi antar pusat papan. */
+function distAt(u) {
+  const f = ((u + 1) / 2) * N_BOARDS - 0.5;
+  const i = Math.max(0, Math.min(N_BOARDS - 2, Math.floor(f)));
+  const t = Math.max(0, Math.min(1, f - i));
+  return BOARD_DIST[i] * (1 - t) + BOARD_DIST[i + 1] * t;
 }
 
 export function simulate(input) {
@@ -56,7 +76,7 @@ export function simulate(input) {
   for (let j = 0; j < total; j++) {
     const u = ((j + 0.5) / total) * 2 - 1;
     const board = Math.floor(j / CH) + 1;
-    const off = beamOffset(p, u, js, jr);
+    const off = beamOffset(p, u, js, jr, distAt(u));
     const wb = W0 * (1 - 0.9 * (p.slit / 100) * bell(u - p.slitPos, 0.08));
     const overlap = Math.max(0, Math.min(off + wb, 1) - Math.max(off - wb, -1));
     const geom = overlap / (2 * W0);

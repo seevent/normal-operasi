@@ -20,6 +20,10 @@ Keputusan saya (bisa dikoreksi):
 - Pembeda kotoran vs lubang kolimator: kotoran menyerap merah (energi rendah) lebih banyak (fisika); celah kolimator yang sempit memotong merah dan biru sama besar (dugaan geometri). Bahwa merah = energi rendah di layar ini masih dugaan.
 - Semua pola selain fakta pengguna diberi label **Dugaan**, karena belum dibandingkan dengan mesin nyata.
 
+Revisi 18 Des 2026 (penjelasan pengguna): "dudukan generator tidak presisi" juga berarti **rangka melengkung, bergeser, dan sejenisnya**. Dipisah menjadi dua penyebab: **baut dudukan longgar** (hasil berubah-ubah antar foto) dan **rangka/dudukan bengkok** (generator miring tetap; pita yang terjauh dari generator paling mundur; tidak pulih penuh dengan geser/putar). Rangka yang bergeser lurus polanya sama dengan generator bergeser; cirinya baut slot sudah mentok. Ditambah langkah "Cek rangka dan bracket generator".
+
+Pertanyaan pengguna: memasukkan **setting kontrol generator** sebagai parameter. **Belum dikerjakan**: daftar setting kontrol generator 620DV belum diketahui (pencarian publik 18 Des 2026 tidak menemukan dokumentasi Rapiscan). Menunggu daftar atau foto menu dari pengguna.
+
 
 
 Mockup: `assets/2026-12-18-kolimasi-620dv/` — `01-ukur-kelurusan.png` (versi pertama, ukur dari foto), `02-simulasi-fisik-saran.png` (versi yang diminta: simulasi fisik + saran setelan). Semua angka di mockup adalah perkiraan mata atau simulasi, bukan hasil ukur.

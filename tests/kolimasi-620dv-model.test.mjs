@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { simulate, screenX, DEFAULTS, N_BOARDS } from '../tools/kolimasi-620dv/model.mjs';
+import { simulate, screenX, DEFAULTS, N_BOARDS, BOARD_DIST } from '../tools/kolimasi-620dv/model.mjs';
 
 // Model simulasi panduan kolimasi 620DV. Tes ini mengunci "ciri khas" tiap penyebab
 // yang ditulis di panduan, supaya teks panduan dan simulator tidak saling bertentangan.
@@ -80,4 +80,13 @@ test('dudukan longgar: foto ulang di posisi sama hasilnya berbeda', () => {
 test('kaki tidak rata: pola berubah dan kembali saat kaki disetel', () => {
   assert.ok(spread(run({ feet: 3 }).boards) > 0.05 || avg(run({ feet: 3 }).boards[0]) < 0.95);
   assert.deepEqual(run({ feet: 0 }).boards, run({}).boards);
+});
+
+test('rangka/dudukan bengkok: miring tetap, pita terjauh dari generator paling mundur', () => {
+  const a = run({ frame: 2, seed: 1 }).boards;
+  const b = run({ frame: 2, seed: 2 }).boards;
+  assert.deepEqual(a, b, 'tetap sama walau difoto ulang');
+  const far = BOARD_DIST.indexOf(Math.max(...BOARD_DIST));
+  const near = BOARD_DIST.indexOf(Math.min(...BOARD_DIST));
+  assert.ok(avg(a[near]) - avg(a[far]) > 0.1, `dekat ${avg(a[near])} jauh ${avg(a[far])}`);
 });

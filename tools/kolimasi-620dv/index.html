@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panduan kolimasi 620DV</title>
-<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view berdasarkan layar Array Response. Berisi simulator interaktif: geser slider tiap penyebab (keluaran generator, geser generator, putar kolimator, lubang kolimator cacat, dudukan longgar, kotoran di celah, detektor rusak, kaki tidak rata) dan lihat bentuk jejak merah-biru di layar tiruan serta skema fisik pancaran. Dilengkapi langkah kerja berurutan dan tabel pembeda penyebab.">
+<meta name="claude:search" content="Panduan pemula untuk menyetel posisi generator dan kolimator mesin X-ray bagasi dual-view berdasarkan layar Array Response. Berisi simulator interaktif: geser slider tiap penyebab (keluaran generator, geser generator, putar kolimator, lubang kolimator cacat, baut dudukan longgar, rangka generator bengkok, kotoran di celah, detektor rusak, kaki tidak rata) dan lihat bentuk jejak merah-biru di layar tiruan serta skema fisik pancaran. Dilengkapi langkah kerja berurutan dan tabel pembeda penyebab.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -112,7 +112,7 @@ a{color:var(--acc)}
 <section class="band alt" id="langkah">
   <div class="in">
     <h2>Langkah kerja untuk pemula</h2>
-    <p>Urutannya dari yang paling mudah dan paling aman. Setelan geometri (langkah 6 dan 7) dikerjakan paling akhir, karena menyetel generator saat dudukannya longgar atau celahnya kotor hanya membuang waktu. Setiap selesai satu langkah, foto layar lagi dan bandingkan.</p>
+    <p>Urutannya dari yang paling mudah dan paling aman. Setelan geometri (langkah 7 dan 8) dikerjakan paling akhir, karena menyetel generator saat dudukannya longgar atau celahnya kotor hanya membuang waktu. Setiap selesai satu langkah, foto layar lagi dan bandingkan.</p>
     <ol class="steps" id="steps"></ol>
   </div>
 </section>
@@ -141,7 +141,7 @@ a{color:var(--acc)}
 </section>
 
 <script type="module">
-import { simulate, screenX, DEFAULTS, N_BOARDS, CH } from './model.mjs';
+import { simulate, screenX, DEFAULTS, N_BOARDS, CH, SRC, BOARD_POS } from './model.mjs';
 {
 const S = { ...DEFAULTS };
 const fmt = (x, d = 1) => (x > 0 ? '+' : '') + x.toFixed(d).replace('.', ',');
@@ -156,8 +156,10 @@ const P = [
     sg: 'Pita di ujung (1 dan 10) mundur ke kiri, pita tengah tetap di kanan. Pulih saat cincin kolimator diputar.', t: TAGD },
   { id: 'slit', name: 'Lubang kolimator tidak presisi', min: 0, max: 100, step: 5, def: 0, ex: { slit: 80, slitPos: 0.3 }, val: (s) => s.slit + '% sempit', pos: 'slitPos',
     sg: 'Lekukan ke kiri di beberapa pita saja. Merah dan biru mundur sama besar. Tidak hilang walau celah dibersihkan dan tidak pindah saat generator digeser.', t: TAGD },
-  { id: 'mount', name: 'Dudukan generator longgar', min: 0, max: 100, step: 5, def: 0, ex: { mount: 70 }, val: (s) => s.mount + '%',
+  { id: 'mount', name: 'Baut dudukan generator longgar', min: 0, max: 100, step: 5, def: 0, ex: { mount: 70 }, val: (s) => s.mount + '%',
     sg: 'Tekan "Ambil foto ulang": di posisi yang sama hasilnya berubah-ubah. Bisa berubah setelah baut dikencangkan atau saat belt berjalan.', t: TAGD },
+  { id: 'frame', name: 'Rangka/dudukan generator bengkok', min: -3, max: 3, step: 0.5, def: 0, ex: { frame: 2 }, val: (s) => fmt(s.frame),
+    sg: 'Generator jadi miring tetap. Pita yang paling jauh dari generator paling mundur, pita yang dekat generator paling sedikit. Hasilnya sama walau difoto ulang (beda dengan baut longgar), dan tidak bisa pulih penuh hanya dengan geser atau putar. Rangka yang bergeser lurus tanpa miring polanya sama dengan generator bergeser; cirinya baut slot sudah mentok atau tanda posisi lama tidak cocok lagi.', t: TAGD },
   { id: 'dirt', name: 'Kotoran di celah pancaran', min: 0, max: 100, step: 5, def: 0, ex: { dirt: 80, dirtPos: -0.4 }, val: (s) => s.dirt + '% padat', pos: 'dirtPos',
     sg: 'Lekukan ke kiri di beberapa pita saja. Merah mundur lebih jauh dari biru, jadi jarak merah–biru melebar di situ. Hilang setelah celah dibersihkan.', t: TAGD + ' (merah lebih banyak diserap: ' + TAGF + ' fisika)' },
   { id: 'det', name: 'Detektor rusak', def: 0, ex: { detBoard: 4, detType: 'mati' }, val: (s) => (s.detBoard ? 'papan ' + s.detBoard : 'tidak ada'),
@@ -182,7 +184,7 @@ ctl.innerHTML = P.map((p) => {
     <p class="sg">${p.sg} ${p.t}</p><div class="btns" style="margin-top:8px"><button data-ex="${p.id}">Contoh</button></div></div>`;
 }).join('');
 
-const numIds = ['out', 'shift', 'rot', 'slit', 'slitPos', 'mount', 'dirt', 'dirtPos', 'feet', 'detBoard'];
+const numIds = ['out', 'shift', 'rot', 'slit', 'slitPos', 'mount', 'frame', 'dirt', 'dirtPos', 'feet', 'detBoard'];
 const sync = () => {
   for (const id of numIds) { const e = document.getElementById(id); if (e) e.value = S[id]; }
   document.getElementById('detType').value = S.detType;
@@ -223,11 +225,9 @@ function drawScreen(sim) {
 // ----- skema fisik -----
 const svgNS = 'http://www.w3.org/2000/svg';
 const col = (v) => (v > 0.85 ? '#15803d' : v > 0.45 ? '#d97706' : '#dc2626');
-const BRD = [];
-for (let k = 0; k < 5; k++) BRD.push({ x: 352, y: 205 - k * 34, v: 1 });
-for (let k = 0; k < 5; k++) BRD.push({ x: 318 - k * 48, y: 48, v: 0 });
+const BRD = BOARD_POS;
 function drawPhy(sim) {
-  const src = { x: 82, y: 236 };
+  const src = SRC;
   const tilt = S.feet * 1.2;
   const rotA = -48 + S.rot * 8;
   const rad = (rotA * Math.PI) / 180;
@@ -253,13 +253,13 @@ function drawPhy(sim) {
     <text x="${win.x - 24}" y="${win.y - 22}" font-size="13" fill="#334155" text-anchor="middle">celah</text>`;
   if (S.dirt > 0) g += `<ellipse cx="${dp.x}" cy="${dp.y}" rx="${4 + S.dirt / 25}" ry="${3 + S.dirt / 35}" fill="#7c4a1e" opacity="${0.4 + S.dirt / 170}"/><text x="${dp.x + 10}" y="${dp.y + 16}" font-size="13" fill="#7c4a1e">kotoran</text>`;
   const mx = S.mount > 0 ? Math.sin(S.seed * 2.1) * S.mount / 40 : 0;
-  g += `<g transform="translate(${mx} 0)"><rect x="30" y="226" width="60" height="26" rx="4" fill="#3f4652"/>`;
+  g += `<g transform="translate(${mx} 0) rotate(${S.frame * 4} ${src.x} ${src.y})"><rect x="30" y="226" width="60" height="26" rx="4" fill="#3f4652"/>`;
   [[38, 248], [82, 248]].forEach(([x, y]) => { g += `<circle cx="${x}" cy="${y}" r="3" fill="${S.mount > 0 ? '#f59e0b' : '#cbd5e1'}"/>`; });
   g += `<circle cx="${src.x}" cy="${src.y}" r="14" fill="#fff" stroke="#6d28d9" stroke-width="2.5"/>
     <line x1="${src.x - 11 * Math.cos(rad)}" y1="${src.y - 11 * Math.sin(rad)}" x2="${src.x + 11 * Math.cos(rad)}" y2="${src.y + 11 * Math.sin(rad)}" stroke="#6d28d9" stroke-width="3" stroke-linecap="round"/>`;
   if (S.slit > 0) { const sp = S.slitPos * 9; g += `<circle cx="${src.x + sp * Math.cos(rad)}" cy="${src.y + sp * Math.sin(rad)}" r="${2 + S.slit / 40}" fill="#dc2626"/>`; }
   g += `</g>`;
-  const st = [S.mount > 0 ? 'baut longgar' : '', S.shift ? 'generator tergeser ' + fmt(S.shift) + ' takik' : '', S.feet ? 'mesin miring' : ''].filter(Boolean).join(' · ');
+  const st = [S.mount > 0 ? 'baut longgar' : '', S.frame ? 'rangka bengkok' : '', S.shift ? 'generator tergeser ' + fmt(S.shift) + ' takik' : '', S.feet ? 'mesin miring' : ''].filter(Boolean).join(' · ');
   g += `<text x="30" y="294" font-size="13" fill="#334155">generator + kolimator</text>${st ? `<text x="70" y="84" font-size="13" fill="#b45309">${st}</text>` : ''}</g>`;
   document.getElementById('phy').innerHTML = g;
 }
@@ -296,7 +296,8 @@ const STEPS = [
   ['Cek keluaran generator', 'Bandingkan kV/mA dengan catatan mesin yang sama saat masih normal (log atau laporan kalibrasi). Bila jauh lebih rendah, masalahnya di generator atau catu daya, bukan posisi. Saya tidak tahu nilai normal 620DV; pakai catatan mesin Anda.', 'out'],
   ['Bersihkan celah pancaran di tunnel', 'X-ray mati. Bersihkan celah atau tutup celah tempat pancaran keluar dari benda, debu tebal, stiker, atau lakban. Foto ulang. Bila lekukan hilang, penyebabnya kotoran.', 'dirt'],
   ['Cek kaki mesin', 'Letakkan waterpass di rangka atau belt, memanjang dan melintang. Tekan tiap sudut mesin: tidak boleh goyang. Setel kaki sampai rata dan semua kaki menapak, lalu foto ulang.', 'feet'],
-  ['Cek dudukan generator', 'X-ray mati, kencangkan baut slot (tandai dulu posisinya dengan spidol). Nyalakan, lalu foto 2–3 kali tanpa mengubah apa pun. Bila hasilnya berubah-ubah, dudukan masih longgar atau tidak rata.', 'mount'],
+  ['Cek dudukan generator', 'X-ray mati, kencangkan baut slot (tandai dulu posisinya dengan spidol). Nyalakan, lalu foto 2–3 kali tanpa mengubah apa pun. Bila hasilnya berubah-ubah, dudukan masih longgar.', 'mount'],
+  ['Cek rangka dan bracket generator', 'X-ray mati. Periksa rangka atau bracket tempat generator duduk: tempelkan siku atau penggaris lurus untuk melihat bengkok, cari retak las, baut hilang, atau bekas benturan. Bila baut slot sudah mentok tapi pita masih mundur, kemungkinan rangkanya bergeser atau bengkok. Perbaikan rangka biasanya pekerjaan vendor.', 'frame'],
   ['Setel geseran generator', 'Tempel skala kertas di samping slot, posisi sekarang = takik 0. Foto di −2, −1, 0, +1, +2 takik. Pilih posisi yang membuat pita terlemah paling kanan. Pita tengah paling membantu di langkah ini.', 'shift'],
   ['Setel putaran kolimator', 'Tandai cincin kolimator = takik 0, lalu putar per takik dan foto. Patokannya pita paling ujung (1 dan 10): pas bila keduanya sama-sama ke kanan.', 'rot'],
   ['Kalau masih ada lekukan', '<b>Merah mundur lebih jauh dari biru</b> → cari benda atau kotoran yang tersisa. <b>Merah dan biru sama</b> → periksa lubang kolimator (X-ray mati, lihat celahnya). <b>Tepat selebar satu pita dan tidak berubah oleh apa pun</b> → kemungkinan detektor; laporkan ke vendor atau teknisi detektor.', 'slit'],
@@ -311,13 +312,14 @@ const ROWS = [
   ['Generator bergeser', 'Semua pita mundur kira-kira sama banyak', 'Turun bersama', 'Baut slot digeser'],
   ['Kolimator terputar', 'Pita ujung mundur, pita tengah tetap', 'Turun bersama', 'Cincin kolimator diputar'],
   ['Lubang kolimator tidak presisi', 'Lekukan lokal di beberapa pita', 'Turun sama besar', 'Tidak hilang saat dibersihkan atau digeser; terlihat saat lubang diperiksa'],
-  ['Dudukan generator longgar', 'Berubah-ubah antar foto di posisi yang sama', 'Turun bersama', 'Baut dikencangkan; belt dijalankan'],
+  ['Baut dudukan generator longgar', 'Berubah-ubah antar foto di posisi yang sama', 'Turun bersama', 'Baut dikencangkan; belt dijalankan'],
+  ['Rangka/dudukan generator bengkok', 'Pita terjauh dari generator paling mundur; tetap sama antar foto', 'Turun bersama', 'Rangka diluruskan atau diganti; tidak pulih penuh dengan geser/putar'],
   ['Kotoran di celah pancaran', 'Lekukan lokal di beberapa pita', 'Merah turun lebih jauh', 'Hilang setelah celah dibersihkan'],
   ['Detektor rusak', 'Tepat selebar satu pita', 'Bisa satu warna saja', 'Tidak berubah oleh setelan apa pun'],
   ['Kaki mesin tidak rata', 'Bergeser atau miring', 'Turun bersama', 'Kaki disetel dengan waterpass'],
 ];
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-document.getElementById('tbl').innerHTML = ROWS.map((r, i) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}${i === 5 ? ' <span class="tag f">Fakta fisika</span>' : ''}</td><td>${esc(r[3])}</td><td><span class="tag d">Dugaan</span></td></tr>`).join('');
+document.getElementById('tbl').innerHTML = ROWS.map((r, i) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}${r[0].startsWith('Kotoran') ? ' <span class="tag f">Fakta fisika</span>' : ''}</td><td>${esc(r[3])}</td><td><span class="tag d">Dugaan</span></td></tr>`).join('');
 
 const ro = new ResizeObserver(() => drawScreen(simulate(S)));
 ro.observe(cv);
