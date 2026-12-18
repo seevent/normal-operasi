@@ -11,13 +11,13 @@ const run = (over) => simulate({ ...DEFAULTS, noise: 0, ...over });
 const avg = (b) => (b.red + b.blue) / 2;
 const spread = (boards, f = avg) => Math.max(...boards.map(f)) - Math.min(...boards.map(f));
 
-test('kondisi pas: semua pita kuat dan lurus', () => {
+test('kondisi pas: semua detektor kuat dan lurus', () => {
   const { boards } = run({});
   assert.equal(boards.length, N_BOARDS);
-  for (const b of boards) assert.ok(b.red > 0.99 && b.blue > 0.99, `pita ${b.i}`);
+  for (const b of boards) assert.ok(b.red > 0.99 && b.blue > 0.99, `detektor ${b.i}`);
 });
 
-test('keluaran generator turun: semua pita turun bersama, tetap lurus', () => {
+test('keluaran generator turun: semua detektor turun bersama, tetap lurus', () => {
   const { boards } = run({ out: 60 });
   for (const b of boards) assert.ok(Math.abs(avg(b) - 0.6) < 0.01);
   assert.ok(spread(boards) < 0.01);
@@ -30,13 +30,13 @@ test('X-ray mati: jejak di kiri (fakta dari pengguna)', () => {
   assert.ok(screenX(0, 'blue') < screenX(1, 'blue'));
 });
 
-test('generator bergeser: semua pita turun sama besar', () => {
+test('generator bergeser: semua detektor turun sama besar', () => {
   const { boards } = run({ shift: 2 });
   assert.ok(avg(boards[0]) < 0.9);
   assert.ok(spread(boards) < 0.01);
 });
 
-test('kolimator terputar: pita ujung turun, pita tengah tetap', () => {
+test('kolimator terputar: detektor ujung turun, detektor tengah tetap', () => {
   const { boards } = run({ rot: 2 });
   const mid = (avg(boards[4]) + avg(boards[5])) / 2;
   const ends = (avg(boards[0]) + avg(boards[9])) / 2;
@@ -48,7 +48,7 @@ test('kotoran di celah: lekukan lokal, merah turun lebih banyak dari biru', () =
   const { boards, channels } = run({ dirt: 80, dirtPos: -0.4 });
   const hit = channels.reduce((m, c) => (c.red < m.red ? c : m));
   assert.ok(1 - hit.red > (1 - hit.blue) * 1.5, 'merah harus turun jauh lebih banyak');
-  assert.ok(avg(boards[9]) > 0.99, 'pita jauh tidak terpengaruh');
+  assert.ok(avg(boards[9]) > 0.99, 'detektor jauh tidak terpengaruh');
 });
 
 test('lubang kolimator cacat: lekukan lokal, merah dan biru turun sama besar', () => {
@@ -56,7 +56,7 @@ test('lubang kolimator cacat: lekukan lokal, merah dan biru turun sama besar', (
   const hit = channels.reduce((m, c) => (c.red < m.red ? c : m));
   assert.ok(hit.red < 0.7);
   assert.ok(Math.abs(hit.red - hit.blue) < 0.01);
-  assert.ok(avg(boards[0]) > 0.99, 'pita jauh tidak terpengaruh');
+  assert.ok(avg(boards[0]) > 0.99, 'detektor jauh tidak terpengaruh');
 });
 
 test('detektor rusak: kelainan tepat selebar satu papan', () => {
@@ -83,7 +83,7 @@ test('kaki tidak rata: pola berubah dan kembali saat kaki disetel', () => {
   assert.deepEqual(run({ feet: 0 }).boards, run({}).boards);
 });
 
-test('rangka/dudukan bengkok: miring tetap, pita terjauh dari generator paling mundur', () => {
+test('rangka/dudukan bengkok: miring tetap, detektor terjauh dari generator paling mundur', () => {
   const a = run({ frame: 2, seed: 1 }).boards;
   const b = run({ frame: 2, seed: 2 }).boards;
   assert.deepEqual(a, b, 'tetap sama walau difoto ulang');
@@ -99,7 +99,7 @@ test('HTR STBY rendah: mA lebih lambat naik setelah X-ray nyala, akhirnya sama',
   for (const h of [-50, 0, 50]) assert.ok(rampOutput(10000, h) > 0.999, `akhir ${h}`);
 });
 
-test('HTR STBY tidak mengubah bentuk: semua pita naik bersama', () => {
+test('HTR STBY tidak mengubah bentuk: semua detektor naik bersama', () => {
   const { boards } = run({ out: 100 * rampOutput(300, -50) });
   assert.ok(spread(boards) < 0.01);
   assert.ok(avg(boards[0]) < 0.9);
@@ -132,7 +132,7 @@ test('pencarian kombinasi terdekat: bentuk tertiru, tapi angkanya tidak selalu t
   assert.ok(matchScore(m, f.p).pct < 1);
 });
 
-test('data foto contoh: 10 pita x 12 kanal, nilai 0..1 atau kosong', () => {
+test('data foto contoh: 10 detektor x 12 kanal, nilai 0..1 atau kosong', () => {
   assert.equal(FOTO_1.bins.length, N_BOARDS * 12);
   for (const b of FOTO_1.bins) for (const k of ['red', 'blue']) assert.ok(b[k] === null || (b[k] > 0 && b[k] < 1));
 });

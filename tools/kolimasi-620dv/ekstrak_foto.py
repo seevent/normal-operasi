@@ -8,7 +8,7 @@ Metode:
   dicocokkan dengan garis lurus (mengoreksi kemiringan foto).
 - Tiap piksel merah/biru dipetakan ke koordinat grafik: v = posisi tegak (0 atas,
   1 bawah) di antara tepi atas dan bawah; u = jarak dari tepi kiri.
-- Tinggi grafik dibagi rata menjadi 10 pita x 12 kanal (anggapan: pita sama tinggi).
+- Tinggi grafik dibagi rata menjadi 10 detektor x 12 kanal (anggapan: detektor sama tinggi).
 - Nilai per kanal = median u, dibagi lebar grafik yang terlihat di tengah tinggi
   (tepi kiri sampai tepi foto, karena tepi kanan grafik terpotong). Kanal dengan
   kurang dari 3 piksel dikosongkan (null).
