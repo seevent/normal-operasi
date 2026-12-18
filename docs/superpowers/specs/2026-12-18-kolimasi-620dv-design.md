@@ -1,0 +1,102 @@
+# Desain: Alat Bantu Kolimasi Rapiscan 620DV
+
+Status: **menunggu persetujuan pengguna** (18 Des 2026). Belum ada kode.
+
+Mockup: `assets/2026-12-18-kolimasi-620dv/` — `01-ukur-kelurusan.png` (versi pertama, ukur dari foto), `02-simulasi-fisik-saran.png` (versi yang diminta: simulasi fisik + saran setelan). Semua angka di mockup adalah perkiraan mata atau simulasi, bukan hasil ukur.
+
+## Tujuan dan alasan
+
+Teknisi SSES T2 menyetel posisi generator Rapiscan 620DV dengan melihat layar *Array Response* mesin. Sekarang penilaian "sudah pas" dan arah setelan hanya dari mata. Alat ini:
+
+1. menampilkan **simulasi fisik** pancaran generator → kolimator → papan detektor, dan
+2. memberi **saran setelan fisik**: generator digeser ke kanan/kiri berapa takik, kolimator diputar ke kanan/kiri berapa takik,
+
+berdasarkan foto layar *Array Response* yang diambil di beberapa posisi setelan.
+
+## Fakta yang dicek
+
+| Fakta | Sumber |
+|---|---|
+| Layar *Array Response* menampilkan pita hijau berselang (±10 terlihat di foto), jejak merah dan biru, status X-ray / X CMD tercentang, `0.992 mA / 158.8 kV`, `Sequence: 28447` | Foto pengguna, 17 Des 2026 |
+| Bila posisi sudah pas: **jejak lurus sejajar di semua pita** | Pengguna |
+| Bila X-ray mati: **jejak pindah ke kiri** → kanan = sinyal lebih kuat | Pengguna |
+| Penyetelan fisik: **generator digeser kanan–kiri** lewat **baut di lubang slot, tanpa skala mm**; **kolimator berbentuk lingkaran** dengan garis celah di tengah, **bisa diputar kanan–kiri** | Pengguna |
+| 620DV = dua view (vertikal dan horizontal) | [Halaman produk Rapiscan](https://www.rapiscansystems.com/en/products/rapiscan-620dv) |
+| Sinyal maksimum di semua elemen detektor bila tengah kolimator sejajar dengan detektor (prinsip umum, bukan khusus Rapiscan) | US 4,734,988 |
+| Manual servis 620DV tidak ditemukan di sumber publik | Pencarian web 17 Des 2026 |
+
+**Belum terverifikasi** (alat tidak boleh bergantung pada ini untuk saran): bentuk detektor L, jumlah papan per view, urutan pita terhadap letak papan, letak generator, jarak-jarak di dalam mesin, apakah tiap view punya generator dan kolimator sendiri.
+
+## Sasaran
+
+- Dari serangkaian foto di posisi takik yang berbeda, beri saran **arah dan jumlah takik** untuk geser generator dan putar kolimator.
+- Simulasi fisik yang membantu teknisi memahami *mengapa* (geser = semua papan bergeser sama; putar = ujung bergeser berlawanan, tengah hampir tetap).
+- Bisa dipakai di HP, di depan mesin, tanpa login.
+
+## Bukan sasaran
+
+- Bukan pengganti manual servis, survey meter radiasi, atau uji citra test piece.
+- Tidak memberi angka mm (tidak ada skala mm di mesin).
+- Tidak masuk ke aplikasi SSES T2 / Supabase (versi ini).
+- Tidak ada mode kamera langsung (versi ini).
+
+## Anti-sasaran (gagal walau secara teknis jalan)
+
+- Alat menyebut arah setelan padahal datanya tidak cukup: hanya 1 foto, atau titik terbaik ada di ujung rentang uji (harus ekstrapolasi). Dalam kasus itu alat **wajib menolak memberi saran** dan menyuruh menambah foto/memperluas rentang.
+- Simulasi skema terbaca seperti gambar mesin asli. Simulasi harus selalu berlabel "skema".
+
+## Pendekatan yang dipertimbangkan
+
+| | Pendekatan | Untung | Rugi |
+|---|---|---|---|
+| **A (dipilih, usulan saya; pengguna lanjut tanpa menolak)** | Halaman web terpisah, foto layar, riwayat di HP | Cepat jadi, tidak menyentuh aplikasi harian, bisa dibuktikan dulu di mesin | Riwayat hanya di satu HP; tiap putaran perlu foto |
+| B | Fitur di Tab Generator aplikasi + Supabase | Riwayat per unit, bisa dilihat semua | Migrasi DB, menyentuh aplikasi harian sebelum metodenya terbukti |
+| C | Mode kamera langsung | Tidak perlu foto berulang | Paling sulit andal (silau, goyang); akurasi belum diketahui |
+
+## Desain
+
+### Satuan "takik"
+Teknisi menempel skala kertas di samping lubang slot dan di cincin kolimator, menandai posisi awal = 0, dan menentukan sisi "+". Semua saran dalam takik relatif terhadap tanda 0.
+
+### Alur (3 layar: Simulasi · Foto layar · Saran setelan)
+1. **Tandai posisi awal** (checklist).
+2. **Uji geser generator**: foto layar di −2, −1, 0, +1, +2 takik (minimal 3 posisi; bisa ditambah). Tiap foto diberi label posisi takik.
+3. **Uji putar kolimator**: sama, setelah langkah 2 diterapkan.
+4. **Cek ulang**: foto akhir harus lurus sejajar; pengingat survey meter dan test piece.
+
+Pengingat keselamatan tetap tampil: matikan X-ray sebelum menyentuh baut/kolimator.
+
+### Pengolahan foto
+- Cari area hijau otomatis (ambang warna), tampilkan 4 titik sudut yang bisa digeser, luruskan dengan transformasi perspektif.
+- Hitung pita dari selang hijau gelap/terang (default hasil deteksi, bisa dikoreksi manual).
+- Per pita: posisi tengah piksel merah dan biru (median) sebagai % lebar grafik. **Skor sinyal pita = rata-rata posisi merah dan biru; makin kanan makin kuat** (fakta pengguna).
+- Tampilkan kelurusan (simpangan terbesar dari garis lurus terbaik), kemiringan, jarak merah–biru, dan pita yang melenceng (ambang default 3% — **nilai contoh, bisa diubah pengguna**).
+
+### Aturan saran (satu aturan untuk geser dan putar)
+Untuk tiap pita, cocokkan kurva parabola skor terhadap posisi takik. **Saran = posisi takik yang membuat pita terlemah paling kuat** (maksimin), dicari di dalam rentang yang diuji.
+- Ditolak bila < 3 posisi, bila parabola tidak berpuncak, atau bila titik terbaik di ujung rentang → pesan "perluas uji ke +3/−3".
+- Ditampilkan juga: sebaran puncak antar pita. Bila sebaran besar setelah langkah 2 → tanda bahwa kolimator perlu diputar.
+
+Dasar geometrinya (turunan saya, bukan dari manual): geser generator memindah bidang pancaran sejajar (semua pita berubah serupa); putar kolimator memutar bidang pancaran di sekitar sinar tengah (pita ujung paling peka, berlawanan arah).
+
+### Simulasi fisik (ilustrasi)
+- Tampak depan skema: generator + cincin kolimator (garis celah ikut berputar), kipas pancaran, papan detektor bernomor sesuai pita, berwarna hijau/kuning/merah menurut perkiraan kena pancaran.
+- Jejak pancaran di detektor yang dibentangkan: pita detektor + garis pancaran (geser = naik/turun sejajar, putar = miring berporos di tengah).
+- Dua slider (geser, putar) dan perkiraan layar *Array Response*.
+- Parameter skema bisa diubah (jumlah papan per lengan, urutan pita). Selalu berlabel "skema, bukan ukuran asli". **Saran setelan tidak memakai simulasi ini.**
+
+### Penyimpanan
+Di HP (localStorage) per unit dan per view: foto yang sudah diringkas (posisi per pita, bukan foto penuh), label takik, waktu. Tombol hapus sesi.
+
+### Bentuk
+Satu halaman HTML mandiri, diterbitkan sebagai artifact pribadi pengguna (tautan bisa dibagikan pengguna sendiri). Kode sumber disimpan di repo ini di `tools/kolimasi-620dv/` beserta tes logika (perspektif, deteksi pita, parabola, maksimin).
+
+## Pembuktian
+- Tes otomatis logika dengan data sintetis (posisi puncak diketahui).
+- Uji deteksi pada foto pengguna: harus menemukan ±10 pita dan jejak pita teratas lebih ke kanan dibanding pita tengah (sesuai pengamatan).
+- **Pembuktian sebenarnya di mesin** (oleh pengguna): saran diterapkan → foto akhir lurus sejajar → citra test piece dan survey meter normal.
+
+## Diserahkan ke pembuat (keputusan saya, bisa dikoreksi)
+- Ambang warna merah/biru/hijau ditentukan dari foto pengguna.
+- Tampilan mengikuti warna aplikasi SSES T2 (ungu), font Fira.
+- Default rentang uji −2..+2 takik.
