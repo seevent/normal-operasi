@@ -1,6 +1,26 @@
 # Desain: Alat Bantu Kolimasi Rapiscan 620DV
 
-Status: **menunggu persetujuan pengguna** (18 Des 2026). Belum ada kode.
+Status: **bagian 1 (panduan + simulator) dibuat 18 Des 2026**; bagian 2 (ukur dari foto + saran takik) masih menunggu persetujuan.
+
+## Bagian 1 — Panduan pemula + simulator semua penyebab (dibuat 18 Des 2026)
+
+Permintaan pengguna (18 Des 2026): selain posisi generator dan putaran kolimator, mungkin penyebabnya **lubang kolimator tidak presisi, dudukan generator tidak presisi, kotoran di celah pancaran tunnel, detektor rusak, kaki mesin tidak rata**. Minta **panduan yang ramah pemula** dan **visualisasi interaktif bentuk semua parameter**.
+
+| Bagian | File |
+|---|---|
+| Halaman (artifact pribadi pengguna) | `tools/kolimasi-620dv/index.html` |
+| Model simulasi (fungsi murni) | `tools/kolimasi-620dv/model.mjs` |
+| Tes ciri khas tiap penyebab | `tests/kolimasi-620dv-model.test.mjs` |
+
+Isi: layar *Array Response* tiruan, skema fisik tampak depan, pancaran di permukaan detektor yang dibentangkan, 8 kontrol penyebab dengan tombol Contoh, 9 langkah kerja berurutan dari yang termudah, tabel pembeda, dan daftar fakta vs dugaan.
+
+Keputusan saya (bisa dikoreksi):
+- Tambah penyebab **keluaran generator (kV/mA) turun** walau tidak disebut pengguna, karena pola "semua pita turun bersama" juga bisa berasal dari sini, dan angkanya terlihat di layar.
+- Urutan langkah: catat → cek kV/mA → bersihkan celah → kaki → dudukan → geser → putar → lekukan sisa → cek akhir. Setelan geometri paling akhir karena percuma bila dudukan longgar atau celah kotor.
+- Pembeda kotoran vs lubang kolimator: kotoran menyerap merah (energi rendah) lebih banyak (fisika); celah kolimator yang sempit memotong merah dan biru sama besar (dugaan geometri). Bahwa merah = energi rendah di layar ini masih dugaan.
+- Semua pola selain fakta pengguna diberi label **Dugaan**, karena belum dibandingkan dengan mesin nyata.
+
+
 
 Mockup: `assets/2026-12-18-kolimasi-620dv/` — `01-ukur-kelurusan.png` (versi pertama, ukur dari foto), `02-simulasi-fisik-saran.png` (versi yang diminta: simulasi fisik + saran setelan). Semua angka di mockup adalah perkiraan mata atau simulasi, bukan hasil ukur.
 

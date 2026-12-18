@@ -1,0 +1,88 @@
+// Model ilustrasi layar Array Response Rapiscan 620DV untuk panduan kolimasi.
+// PENTING: skala dan bentuk dibuat-buat untuk menunjukkan POLA tiap penyebab,
+// bukan angka mesin. Yang berstatus fakta: kanan = sinyal kuat, X-ray mati = jejak
+// di kiri (dari pengguna); energi rendah (merah) lebih banyak diserap benda
+// daripada energi tinggi (biru) (fisika umum). Sisanya dugaan dari geometri.
+
+export const N_BOARDS = 10;
+export const CH = 12; // kanal per papan (skema, jumlah asli belum diketahui)
+
+export const DEFAULTS = {
+  out: 100, // keluaran generator, % normal
+  shift: 0, // geser generator, takik
+  rot: 0, // putar kolimator, takik
+  slit: 0, // penyempitan lubang kolimator, %
+  slitPos: 0.3, // letak cacat di sepanjang kipas (-1..1)
+  mount: 0, // kelonggaran dudukan generator, %
+  dirt: 0, // kepadatan kotoran di celah pancaran, %
+  dirtPos: -0.4, // letak kotoran di sepanjang kipas (-1..1)
+  detBoard: 0, // papan detektor rusak (0 = tidak ada)
+  detType: 'mati', // mati | lemah | berisik | merah
+  feet: 0, // kaki mesin tidak rata (-3..3)
+  seed: 1, // nomor "foto" (untuk dudukan longgar dan derau)
+  noise: 1, // derau tampilan (0 = tanpa derau)
+};
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const W0 = 0.6; // setengah lebar pancaran (satuan: setengah lebar detektor = 1)
+const bell = (x, w) => Math.exp(-((x / w) ** 2));
+const clamp = (v) => Math.max(0, Math.min(1.1, v));
+
+/** Geser bidang pancaran di posisi u (-1..1 sepanjang kipas), dalam setengah lebar detektor. */
+export function beamOffset(p, u, js = 0, jr = 0) {
+  const f = p.feet / 3;
+  return 0.45 * (p.shift + js) + 0.55 * (p.rot + jr) * u + 0.35 * f + 0.3 * f * u;
+}
+
+export function simulate(input) {
+  const p = { ...DEFAULTS, ...input };
+  const r = rng(p.seed * 7919 + 13);
+  const m = p.mount / 100;
+  const js = m * (r() * 2 - 1) * 1.2;
+  const jr = m * (r() * 2 - 1) * 1.2;
+  const o = p.out / 100;
+  const channels = [];
+  const total = N_BOARDS * CH;
+  for (let j = 0; j < total; j++) {
+    const u = ((j + 0.5) / total) * 2 - 1;
+    const board = Math.floor(j / CH) + 1;
+    const off = beamOffset(p, u, js, jr);
+    const wb = W0 * (1 - 0.9 * (p.slit / 100) * bell(u - p.slitPos, 0.08));
+    const overlap = Math.max(0, Math.min(off + wb, 1) - Math.max(off - wb, -1));
+    const geom = overlap / (2 * W0);
+    const g = bell(u - p.dirtPos, 0.06);
+    let red = geom * (1 - (p.dirt / 100) * 0.85 * g) * o;
+    let blue = geom * (1 - (p.dirt / 100) * 0.4 * g) * o;
+    const n1 = r() - 0.5, n2 = r() - 0.5, n3 = r() - 0.5, n4 = r() - 0.5;
+    if (p.detBoard === board) {
+      if (p.detType === 'mati') red = blue = 0;
+      else if (p.detType === 'lemah') { red *= 0.45; blue *= 0.45; }
+      else if (p.detType === 'berisik') { red += n3 * 0.9; blue += n4 * 0.9; }
+      else if (p.detType === 'merah') red = 0;
+    }
+    if (o > 0) { red += n1 * 0.03 * p.noise; blue += n2 * 0.03 * p.noise; }
+    channels.push({ u, board, off, wb, red: clamp(red), blue: clamp(blue) });
+  }
+  const boards = [];
+  for (let i = 1; i <= N_BOARDS; i++) {
+    const cs = channels.filter((c) => c.board === i);
+    const mean = (k) => cs.reduce((s, c) => s + c[k], 0) / cs.length;
+    boards.push({ i, red: mean('red'), blue: mean('blue'), off: mean('off') });
+  }
+  return { channels, boards, jitter: { js, jr } };
+}
+
+/** Posisi jejak di layar sebagai pecahan lebar grafik (0 = kiri). Biru di kanan merah. */
+export function screenX(sig, kind) {
+  return kind === 'red' ? 0.06 + 0.4 * sig : 0.08 + 0.5 * sig;
+}
