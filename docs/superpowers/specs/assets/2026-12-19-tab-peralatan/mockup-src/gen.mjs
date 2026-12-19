@@ -47,24 +47,24 @@ const tabsPage2 = [
   ['Data', 'db', 'from-fuchsia-400 via-purple-500 to-indigo-600'],
 ];
 
-const shell = (body, { overlay = '' } = {}) => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../out.css"></head>
+const shell = (body, { overlay = '', active = 'Peralatan' } = {}) => { const [, AI, AG] = tabsPage2.find((t) => t[0] === active); return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../out.css"></head>
 <body class="bg-slate-100 font-sans antialiased"><div class="relative min-h-screen">${banner}
 <div class="bg-white">
   <div class="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 px-4 py-4 border-b border-blue-700/50">
     <div class="flex items-center gap-3">
-      <div class="w-11 h-11 rounded-xl flex items-center justify-center bg-gradient-to-b ${GRAD} border-t border-white/40 ring-2 ring-white/20 text-white">${ic('pkg', 'w-5 h-5')}</div>
-      <div><div class="flex items-center gap-2"><h1 class="text-xl font-black text-white tracking-tight">SSES T2</h1><span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/25 text-blue-100 border border-blue-400/30">Peralatan</span></div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center bg-gradient-to-b ${AG} border-t border-white/40 ring-2 ring-white/20 text-white">${ic(AI, 'w-5 h-5')}</div>
+      <div><div class="flex items-center gap-2"><h1 class="text-xl font-black text-white tracking-tight">SSES T2</h1><span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/25 text-blue-100 border border-blue-400/30">${active}</span></div>
       <p class="text-blue-200 text-xs font-medium">WhatsApp Report Generator</p></div>
     </div>
   </div>
   <div class="bg-slate-50 border-b border-slate-200"><div class="grid grid-cols-4">
     ${Array.from({ length: 8 }).map((_, i) => { const t = tabsPage2[i]; const br = (i + 1) % 4 ? 'border-r' : ''; const bb = i < 4 ? 'border-b' : '';
       if (!t) return `<div class="min-h-[70px] bg-slate-100/60 ${br} ${bb} border-slate-200"></div>`;
-      const [l, n, g] = t; const a = l === 'Peralatan';
+      const [l, n, g] = t; const a = l === active;
       return `<div class="min-h-[70px] py-2 px-1 flex flex-col items-center justify-center gap-1.5 ${br} ${bb} border-slate-200 ${a ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'}"><div class="w-7 h-7 rounded-lg flex items-center justify-center bg-gradient-to-b ${g} text-white">${ic(n, 'w-4 h-4')}</div><span class="text-[10px] font-bold">${l}</span></div>`; }).join('')}
   </div><div class="bg-slate-100 px-3 py-1.5 border-t border-slate-200 text-[11px] font-bold text-blue-700 flex justify-between"><span>‹ Halaman 1</span><span class="text-slate-400">Halaman 2/2</span></div></div>
   ${body}
-</div>${overlay}</div></body></html>`;
+</div>${overlay}</div></body></html>`; };
 
 // ---------- Data asli ----------
 // Jumlah unit milik API per lokasi (penempatan aktif). Total 128.
@@ -146,12 +146,18 @@ const sheetHead = (page) => `
   </div>
 </div>`;
 
-const infoPane = `
+// Placeholder foto unit (BUKAN foto asli; 0 unit punya foto per 19 Des 2026).
+const unitPhoto = (cls) => `<div class="${cls} relative" style="background:linear-gradient(135deg,#475569,#0f172a)"><svg viewBox="0 0 200 120" class="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid meet"><rect x="20" y="52" width="160" height="10" rx="2" fill="#334155"/><rect x="62" y="22" width="76" height="52" rx="6" fill="#cbd5e1" stroke="#e2e8f0"/><rect x="74" y="36" width="52" height="30" rx="3" fill="#1e293b"/><rect x="66" y="74" width="68" height="26" rx="3" fill="#94a3b8"/><rect x="80" y="28" width="40" height="5" rx="1" fill="#0ea5e9"/></svg><span class="absolute top-2 left-2 text-[10px] font-black text-white bg-amber-600 px-1.5 py-0.5 rounded">CONTOH</span></div>`;
+const infoPaneF = (withPhoto) => `
 <div class="px-4 pb-6">
-  <div class="mt-3 flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50">
+  ${withPhoto ? `<div class="mt-3 relative rounded-xl overflow-hidden border border-slate-200">${unitPhoto('w-full h-48')}
+    <span class="absolute top-2 right-2 bg-black/60 text-white text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1">${ic('img', 'w-3.5 h-3.5')} ketuk untuk perbesar</span>
+    <span class="absolute bottom-2 left-2 bg-black/60 text-white text-[11px] px-2 py-1 rounded-lg">Foto unit · diunggah di Data › Unit Peralatan</span></div>`
+  : `<div class="mt-3 flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50">
     <div class="w-14 h-14 rounded-lg bg-slate-200 flex items-center justify-center text-slate-400">${ic('cam', 'w-6 h-6')}</div>
-    <div><p class="text-sm font-semibold text-slate-600">Foto unit belum ada</p><p class="text-[11px] text-slate-400">Kolom foto_url sudah ada; 0 dari 135 unit punya foto</p></div>
-  </div>
+    <div class="min-w-0 flex-1"><p class="text-sm font-semibold text-slate-600">Foto unit belum ada</p><p class="text-[11px] text-slate-500">Tambahkan di <b>Data › Unit Peralatan</b> (wajib login)</p></div>
+    <span class="shrink-0 min-h-[44px] px-3 flex items-center rounded-lg bg-white border border-slate-300 text-xs font-bold text-blue-700">Buka Data ›</span>
+  </div>`}
   <p class="mt-4 text-[11px] font-black text-slate-500 uppercase tracking-wide">Identitas</p>
   <dl>
     ${kv('Jenis', 'X-Ray')}
@@ -178,6 +184,7 @@ const infoPane = `
   <p class="mt-4 text-[11px] font-black text-slate-500 uppercase tracking-wide">Satu titik dengan unit ini</p>
   <div class="mt-1 flex gap-2"><span class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">WTMD · 21106044080 ›</span><span class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">HHMD · 36100110975 ›</span></div>
 </div>`;
+const infoPane = infoPaneF(false);
 
 const swipeHint = `<div class="flex items-center justify-center gap-2 text-[11px] text-slate-500 py-1.5 bg-slate-50 border-b border-slate-100">${ic('hand', 'w-3.5 h-3.5')} Geser ke kiri untuk riwayat <span class="flex gap-1 ml-1"><span class="w-4 h-1.5 rounded-full bg-blue-600"></span><span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span></span></div>`;
 const summaryStrip = `<div class="grid grid-cols-3 gap-2 px-4 pt-3">
@@ -319,6 +326,49 @@ const s7 = `<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel
   </div>
 </div></body></html>`;
 
-const pages = { '1-daftar-per-lokasi': s1, '2-detail-info': s2, '3-geser-ke-riwayat': s3, '4-riwayat-semua': s4, '5-riwayat-perbaikan-dibuka': s5, '6-riwayat-kalibrasi-parameter': s6, '7-desain-sistem': s7 };
+
+// ---------- Layar 8: Data › Unit Peralatan, field Foto Unit (BARU) ----------
+const fld = (label, val, cls = '') => `<div class="${cls}"><label class="block text-xs font-bold text-blue-900 mb-1">${label}</label><div class="w-full p-2.5 border border-blue-200 rounded-xl text-base bg-white text-slate-800 min-h-[44px]">${val}</div></div>`;
+const s8 = shell(`
+<div class="p-3 space-y-4">
+  <div class="flex items-center justify-between text-xs"><span class="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">● Login admin</span><span class="text-slate-500">Sub-menu: Manajemen Aset › Unit Peralatan</span></div>
+  <div><h3 class="text-lg font-bold text-slate-800">Manajemen Unit Fisik Peralatan</h3><p class="text-xs text-slate-500">Kelola data fisik setiap unit mesin (S/N, sertifikasi, status operasional &amp; kepemilikan).</p></div>
+  <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-3">
+    <p class="font-black text-blue-900">Edit Unit · X-Ray Rapiscan 620DV</p>
+    ${fld('Tipe Peralatan', 'X-Ray Rapiscan 620DV')}
+    ${fld('Serial Number', '<span class="font-mono">6154318</span>')}
+    <div class="grid grid-cols-2 gap-2">${fld('Kepemilikan', 'API')}${fld('Status', 'operasi')}</div>
+    ${fld('No. Sertifikasi', '<span class="font-mono text-sm">S/XR-C.B012/DKP/XII/2016</span>')}
+    <div class="grid grid-cols-2 gap-2">${fld('Tahun Instalasi', '2015')}${fld('Ampere', '8A')}</div>
+    <div class="rounded-xl border-2 border-blue-500 bg-white p-3 space-y-2 relative">
+      <span class="absolute -top-2.5 right-3 text-[10px] font-black bg-blue-600 text-white px-2 py-0.5 rounded">BARU</span>
+      <label class="block text-xs font-bold text-blue-900 flex items-center gap-1">${ic('cam', 'w-3.5 h-3.5 text-blue-600')} Foto Unit (Opsional)</label>
+      <div class="flex gap-3 items-start">
+        <div class="w-28 h-28 rounded-xl overflow-hidden border border-slate-200 shrink-0">${unitPhoto('w-full h-full')}</div>
+        <div class="flex-1 space-y-2">
+          <span class="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 text-sm font-bold text-blue-700">${ic('cam', 'w-4 h-4')} Ganti foto</span>
+          <span class="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-sm font-bold text-rose-700">${ic('x', 'w-4 h-4')} Hapus foto</span>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500">1 foto per unit (kamera atau galeri). Dikompres lalu diunggah saat <b>Simpan Perubahan</b> ke Cloudinary <span class="font-mono">SSES_T2_Dokumentasi/Unit</span>; cadangan Supabase Storage bila Cloudinary gagal. Yang disimpan di database hanya URL.</p>
+    </div>
+    ${fld('Catatan Tambahan (Opsional)', '<span class="text-slate-400">—</span>')}
+    <div class="flex justify-end gap-2 pt-2 border-t border-blue-200"><span class="px-5 min-h-[44px] flex items-center rounded-xl font-bold text-sm text-slate-600">Batal</span><span class="px-5 min-h-[44px] flex items-center rounded-xl font-bold text-sm text-white bg-blue-600">Simpan Perubahan</span></div>
+  </div>
+  <p class="text-[11px] font-black text-slate-500 uppercase">Daftar unit (kartu menampilkan foto)</p>
+  <div class="rounded-2xl border border-slate-200 p-3 flex gap-3">
+    <div class="w-16 h-16 rounded-lg overflow-hidden shrink-0">${unitPhoto('w-full h-full')}</div>
+    <div class="min-w-0"><p class="font-bold text-slate-800 text-sm">X-Ray Rapiscan 620DV</p><p class="text-xs font-mono text-slate-500">S/N 6154318</p><p class="text-[11px] text-slate-500">PSCP F 1 · API · operasi</p></div>
+  </div>
+  <div class="rounded-2xl border border-slate-200 p-3 flex gap-3">
+    <div class="w-16 h-16 rounded-lg bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 shrink-0">${ic('cam', 'w-5 h-5')}</div>
+    <div class="min-w-0"><p class="font-bold text-slate-800 text-sm">WTMD CEIA HI-PE/PZ Multizone</p><p class="text-xs font-mono text-slate-500">S/N 21106044080</p><p class="text-[11px] text-slate-500">PSCP F 1 · API · operasi · <span class="italic">belum ada foto</span></p></div>
+  </div>
+</div>`, { active: 'Data' });
+
+// ---------- Layar 9: Info setelah foto diisi ----------
+const s9 = shell('', { overlay: backdrop(`${sheetHead(0)}${swipeHint}${infoPaneF(true).replace('<div class="px-4 pb-6">', '<div class="px-4 pb-6">' + summaryStrip.replace('px-4 pt-3', 'pt-3'))}`) });
+
+const pages = { '1-daftar-per-lokasi': s1, '2-detail-info': s2, '3-geser-ke-riwayat': s3, '4-riwayat-semua': s4, '5-riwayat-perbaikan-dibuka': s5, '6-riwayat-kalibrasi-parameter': s6, '7-desain-sistem': s7, '8-data-unit-foto': s8, '9-detail-info-berfoto': s9 };
 for (const [k, v] of Object.entries(pages)) writeFileSync(`pages/${k}.html`, v);
 console.log(Object.keys(pages).join('\n'));

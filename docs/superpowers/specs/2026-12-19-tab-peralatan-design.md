@@ -4,7 +4,7 @@ Status: **desain, belum diimplementasikan** (19 Des 2026).
 
 Permintaan pengguna: tab Peralatan berisi daftar peralatan milik API, dibagi per lokasi. Ketuk peralatan → muncul detail semua informasinya. Geser (slide) di detail → daftar riwayat perbaikan, kegiatan, dan kalibrasi peralatan itu.
 
-Screenshot mockup: `assets/2026-12-19-tab-peralatan/` (sumber HTML: `mockup-src/gen.mjs`, dirender Playwright 390 px, skala 2). Di mockup, **unit, S/N, lokasi, jumlah, dan isi riwayat adalah data asli** Supabase per 19 Des 2026. Contoh unit: X-Ray Rapiscan 620DV, PSCP F 1, S/N 6154318.
+Screenshot mockup: `assets/2026-12-19-tab-peralatan/` (sumber HTML: `mockup-src/gen.mjs`, dirender Playwright 390 px, skala 2). Di mockup, **unit, S/N, lokasi, jumlah, dan isi riwayat adalah data asli** Supabase per 19 Des 2026. **Gambar foto unit di layar 8–9 adalah contoh** (belum ada unit yang punya foto). Contoh unit: X-Ray Rapiscan 620DV, PSCP F 1, S/N 6154318.
 
 | No | Layar |
 |---|---|
@@ -15,6 +15,8 @@ Screenshot mockup: `assets/2026-12-19-tab-peralatan/` (sumber HTML: `mockup-src/
 | 5 | Satu Perbaikan dibuka (kerusakan, tindak lanjut, teknisi, foto, generator yang dipasang) |
 | 6 | Filter Kalibrasi + tabel parameter X-Ray dari catatan kalibrasi |
 | 7 | Desain sistem (tabel, alur data, berkas) |
+| 8 | Data › Unit Peralatan: field baru **Foto Unit** + foto di kartu daftar unit |
+| 9 | Detail Info setelah foto unit diisi |
 
 ---
 
@@ -40,6 +42,8 @@ Screenshot mockup: `assets/2026-12-19-tab-peralatan/` (sumber HTML: `mockup-src/
 | Generator unit contoh: Horizontal `SA13-16-09`, dipasang 13 Des 2026 dari Perbaikan; Vertikal belum tercatat. `generator_unit.id_laporan` sudah ada. | `generator_unit` |
 | Geser di `App.tsx` (`onTouchStart/Move/End`) hanya terpasang pada baris tab (navigasi halaman 1/2), bukan pada isi tab. Jadi geser di panel detail tidak bentrok dengan geser halaman tab. | `App.tsx` baris 189–215, 365–369 |
 | Tab bar: 8 tab per halaman; halaman 2 saat ini berisi 6 tab (BA Serah Terima, Preventive, Report, TIP, Generator, Data). Tab ke-7 muat tanpa halaman baru. | `App.tsx` baris 37–139, 372–395 |
+| Saat ini **tab Data belum bisa menyimpan foto unit**: form Data › Unit Peralatan (`UnitPeralatanManager.tsx` baris 150–159) dan edit unit di Manajemen Aset (`AssetManager.tsx` baris 314–322) tidak mengirim `foto_url`. Tidak ada kode lain yang menulis `unit_peralatan.foto_url`. | grep `foto_url` di `src/` |
+| Unggah foto yang sudah ada: `uploadPhotoToCloudinary(file, undefined, { category })` → folder `SSES_T2_Dokumentasi/{category}`; kategori yang diizinkan hanya `Kalibrasi, Storing, Perbaikan, Kegiatan, Generator`; cadangan Supabase Storage bila Cloudinary gagal. | `cloudinaryService.ts` baris 416–431, `documentationPhoto.ts` baris 7 |
 | `useMasterDataStore` sudah memuat `penempatan_peralatan` beserta `unit_peralatan (id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, kode_sumber)`. **Belum memuat** `catatan` dan `foto_url`. | `useMasterDataStore.ts` baris 307–325 |
 
 ---
@@ -55,10 +59,19 @@ Screenshot mockup: `assets/2026-12-19-tab-peralatan/` (sumber HTML: `mockup-src/
 ### Detail (layar 2–6)
 - Bottom sheet; header tetap: lokasi-titik, milik, status, tipe, S/N, tombol tutup 44 px.
 - Dua halaman **Info** dan **Riwayat**, berpindah dengan **geser kiri/kanan** atau ketuk judul. Teknik: CSS `scroll-snap-type: x mandatory` (geser native browser, tanpa pustaka baru; sesuai `GEMINI.md` "Native").
-- **Info**: foto unit (placeholder bila kosong), identitas (jenis, tipe, varian, S/N + salin, no. sertifikasi, kode sumber untuk X-Ray, milik), penempatan & teknis (lokasi-titik, status, tahun instalasi + umur, ampere, catatan), generator terpasang (hanya X-Ray, dari `generator_unit`), tautan ke unit lain di titik yang sama, kotak ringkasan jumlah riwayat.
+- **Info**: foto unit (ketuk → `PhotoLightbox`; bila kosong: "Foto unit belum ada · tambahkan di Data › Unit Peralatan" + tombol **Buka Data**), identitas (jenis, tipe, varian, S/N + salin, no. sertifikasi, kode sumber untuk X-Ray, milik), penempatan & teknis (lokasi-titik, status, tahun instalasi + umur, ampere, catatan), generator terpasang (hanya X-Ray, dari `generator_unit`), tautan ke unit lain di titik yang sama, kotak ringkasan jumlah riwayat.
 - **Riwayat**: linimasa terbaru di atas, dikelompokkan per bulan; filter Semua/Perbaikan/Kegiatan/Kalibrasi dengan jumlah (filter berisi 0 tampil pudar). Ketuk item → buka uraian, tindak lanjut, teknisi, status, foto (`PhotoLightbox.tsx` yang sudah ada). Perbaikan yang juga mengganti generator diberi label (dari `generator_unit.id_laporan`).
 - **Kalibrasi X-Ray**: tabel kV / mA / Ontime per tanggal (lama → baru), dibaca dari teks catatan. Sel kuning = kV/mA berubah atau Ontime turun dibanding kalibrasi sebelumnya. **Aplikasi tidak menilai normal/tidak normal** (saya tidak punya batas nilai pabrikan).
 - Laporan kembar (tanggal, waktu, jenis, uraian sama) ditandai "2 laporan mirip", tidak disembunyikan.
+
+### Foto unit lewat tab Data (layar 8, 9) — permintaan pengguna 19 Des 2026
+- Foto unit **diisi hanya di Data › Unit Peralatan** (sudah wajib login, seperti kode sumber). Tab Peralatan hanya menampilkan.
+- Field baru **Foto Unit (Opsional)** di form tambah/edit unit: 1 foto per unit, dari kamera atau galeri; tombol Ganti foto / Hapus foto (target sentuh 44 px).
+- Saat **Simpan**: foto dikompres (pola `canvasUtils` yang ada), diunggah dengan `uploadPhotoToCloudinary(file, undefined, { category: 'Unit' })`, lalu **URL**-nya disimpan ke `unit_peralatan.foto_url` (bukan base64, `agent.md` 2.7). Hapus foto → `foto_url = null`.
+- `documentationPhoto.ts`: tambah `'Unit'` ke `DOCUMENTATION_CATEGORIES` → folder `SSES_T2_Dokumentasi/Unit`. *Keputusan saya*: nama folder `Unit`.
+- Kartu di daftar Data › Unit Peralatan menampilkan thumbnail (atau kotak kamera bila kosong).
+- `useMasterDataStore`: tambahkan `foto_url` (dan `catatan`) ke select `unit_peralatan` di penempatan, agar tab Peralatan bisa menampilkannya tanpa query baru.
+- Kolom `unit_peralatan.foto_url` sudah ada → **tidak perlu migrasi** untuk fitur ini.
 
 ---
 
@@ -103,6 +116,9 @@ create index on laporan_unit (id_unit);
 | `src/components/features/peralatan/UnitDetailSheet.tsx` | sheet Info ⇄ Riwayat |
 | `src/components/features/peralatan/UnitRiwayat.tsx` | linimasa, filter, tabel parameter |
 | `src/lib/utils/unitHistoryMatch.ts` | aturan cocok teks + parser parameter kalibrasi (murni) |
+| `src/components/features/UnitPeralatanManager.tsx` | field Foto Unit + thumbnail di kartu |
+| `src/lib/utils/documentationPhoto.ts` | kategori `'Unit'` |
+| `src/store/useMasterDataStore.ts` | select `foto_url, catatan` |
 | `src/components/App.tsx` | tab baru `peralatan`, ikon `Package`, gradien usulan `from-stone-400 via-stone-500 to-stone-700` |
 | `tests/unit-history-match.test.mjs` | tes aturan cocok & parser |
 
@@ -126,6 +142,7 @@ create index on laporan_unit (id_unit);
 - Tanda "2 laporan mirip" bukan penghapusan.
 
 ## 6. Belum diputuskan
+0. Foto unit: cukup di Data › Unit Peralatan, atau edit unit di Manajemen Aset (`AssetManager.tsx`) juga perlu field foto? Saran saya cukup satu tempat agar tidak dobel.
 1. **68 titik Access Control tanpa data unit**: tampilkan (dengan label "milik belum tercatat"), sembunyikan, atau buat dulu data unitnya di tab Data?
 2. Pilihan "Peralatan terkait" di form Kegiatan: setuju ditambahkan?
 3. Storing ikut di riwayat atau tidak?
