@@ -1,10 +1,10 @@
 // src/lib/utils/documentationPhoto.ts
-// Penamaan folder & file foto dokumentasi (Kalibrasi/Storing/Perbaikan/Kegiatan/Generator) di Cloudinary.
+// Penamaan folder & file foto dokumentasi (Kalibrasi/Storing/Perbaikan/Kegiatan/Generator/Unit) di Cloudinary.
 // Fungsi murni: tidak menyentuh jaringan maupun DOM, jadi mudah diuji di Node.
 
 export const DOCUMENTATION_ROOT_FOLDER = 'SSES_T2_Dokumentasi';
 
-export const DOCUMENTATION_CATEGORIES = ['Kalibrasi', 'Storing', 'Perbaikan', 'Kegiatan', 'Generator'] as const;
+export const DOCUMENTATION_CATEGORIES = ['Kalibrasi', 'Storing', 'Perbaikan', 'Kegiatan', 'Generator', 'Unit'] as const;
 export type DocumentationCategory = (typeof DOCUMENTATION_CATEGORIES)[number];
 
 export const isDocumentationCategory = (value: unknown): value is DocumentationCategory =>

@@ -309,7 +309,7 @@ export const useMasterDataStore = create<MasterDataState>((set, get) => ({
           id,
           id_unit,
           tipe_peralatan ( nama, varian, jenis_peralatan ( nama ) ),
-          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, kode_sumber ),
+          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, kode_sumber, catatan, foto_url ),
           lokasi ( nama ),
           titik_lokasi ( nomor )
         `);

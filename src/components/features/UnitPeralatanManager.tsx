@@ -4,8 +4,10 @@ import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { 
   Plus, Edit2, Trash2, Loader2, Save, X, Search, 
   Cpu, Tag, ShieldCheck, Calendar, Building2, AlertCircle, 
-  CheckCircle2, Clock, Box, AlertTriangle, Layers, Zap, Radiation
+  CheckCircle2, Clock, Box, AlertTriangle, Layers, Zap, Radiation, Camera
 } from 'lucide-react';
+import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
+import { cloudinaryThumbUrl } from '../../lib/utils/cloudinaryThumb';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { findKodeSumberOwner, isUniqueViolation, kodeSumberDobelMessage, normalizeKodeSumber, unitLabel } from '../../lib/utils/kodeSumber';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
@@ -44,6 +46,10 @@ export const UnitPeralatanManager: React.FC = () => {
   const [formStatus, setFormStatus] = useState<string>('operasi');
   const [formCatatan, setFormCatatan] = useState<string>('');
   const [formKodeSumber, setFormKodeSumber] = useState<string>('');
+  // Foto unit: URL tersimpan (unit_peralatan.foto_url) atau file baru yang diunggah saat Simpan.
+  const [formFotoUrl, setFormFotoUrl] = useState<string>('');
+  const [formFotoFile, setFormFotoFile] = useState<File | null>(null);
+  const [formFotoPreview, setFormFotoPreview] = useState<string>('');
   const isFormXRay = isXRayJenis(jenisList.find(j => j.id === formJenis)?.nama);
 
   const MILIK_OPTIONS = [
@@ -93,7 +99,17 @@ export const UnitPeralatanManager: React.FC = () => {
     setFormStatus('operasi');
     setFormCatatan('');
     setFormKodeSumber('');
+    setFotoFile(null);
+    setFormFotoUrl('');
     setErrorMsg('');
+  };
+
+  const setFotoFile = (file: File | null) => {
+    setFormFotoFile(file);
+    setFormFotoPreview(prev => {
+      if (prev) URL.revokeObjectURL(prev);
+      return file ? URL.createObjectURL(file) : '';
+    });
   };
 
   const handleOpenAdd = () => {
@@ -124,6 +140,8 @@ export const UnitPeralatanManager: React.FC = () => {
     setFormStatus(unit.status || 'operasi');
     setFormCatatan(unit.catatan || '');
     setFormKodeSumber(unit.kode_sumber || '');
+    setFotoFile(null);
+    setFormFotoUrl(unit.foto_url || '');
     setErrorMsg('');
     setIsFormOpen(true);
   };
@@ -165,6 +183,15 @@ export const UnitPeralatanManager: React.FC = () => {
     setErrorMsg('');
 
     try {
+      // Foto baru diunggah dulu (dikompres di uploadPhotoToCloudinary); yang disimpan hanya URL-nya.
+      if (formFotoFile) {
+        const res = await uploadPhotoToCloudinary(formFotoFile, undefined, { category: 'Unit' });
+        if (res.status !== 'success' || !res.url) throw new Error(`Foto unit gagal diunggah: ${res.message || 'tanpa keterangan'}`);
+        payload.foto_url = res.url;
+      } else {
+        payload.foto_url = formFotoUrl || null;
+      }
+
       if (editingId) {
         const { error } = await supabase
           .from('unit_peralatan')
@@ -471,7 +498,52 @@ export const UnitPeralatanManager: React.FC = () => {
               />
             </div>
 
-            {/* 9. CATATAN */}
+            {/* 9. FOTO UNIT */}
+            <div className="md:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-bold text-blue-900 mb-1 flex items-center gap-1">
+                <Camera className="w-3.5 h-3.5 text-blue-600" /> Foto Unit (Opsional)
+              </label>
+              <div className="flex items-center gap-3">
+                {formFotoPreview || formFotoUrl ? (
+                  <img
+                    src={formFotoPreview || cloudinaryThumbUrl(formFotoUrl, 192)}
+                    alt="Foto unit"
+                    className="w-24 h-24 rounded-xl object-cover border border-blue-200 bg-white shrink-0"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-xl border-2 border-dashed border-blue-200 bg-white flex items-center justify-center text-slate-300 shrink-0">
+                    <Camera className="w-7 h-7" />
+                  </div>
+                )}
+                <div className="flex flex-col gap-2">
+                  <label className="min-h-[44px] px-4 inline-flex items-center gap-1.5 rounded-xl bg-white border border-blue-300 text-sm font-bold text-blue-700 cursor-pointer hover:bg-blue-50">
+                    <Camera className="w-4 h-4" /> {formFotoPreview || formFotoUrl ? 'Ganti foto' : 'Ambil / pilih foto'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (f) setFotoFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {(formFotoPreview || formFotoUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => { setFotoFile(null); setFormFotoUrl(''); }}
+                      className="min-h-[44px] px-4 inline-flex items-center gap-1.5 rounded-xl text-sm font-bold text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="w-4 h-4" /> Hapus foto
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">1 foto per unit. Diunggah saat Simpan; tampil di detail unit pada tab Peralatan.</p>
+            </div>
+
+            {/* 10. CATATAN */}
             <div className="md:col-span-2 lg:col-span-2">
               <label className="block text-xs font-bold text-blue-900 mb-1">Catatan Tambahan (Opsional)</label>
               <input
@@ -582,11 +654,22 @@ export const UnitPeralatanManager: React.FC = () => {
                     <div className="shrink-0">{getStatusBadge(unit.status)}</div>
                   </div>
 
-                  {/* TITLE & S/N */}
-                  <h4 className="font-bold text-slate-900 text-base leading-snug">{tipeNama}</h4>
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-blue-600 mt-1">
-                    <Tag className="w-4 h-4" />
-                    <span>S/N: <strong className="font-mono text-slate-800">{sn}</strong></span>
+                  {/* TITLE & S/N, foto unit di kanan */}
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-bold text-slate-900 text-base leading-snug">{tipeNama}</h4>
+                      <div className="flex items-center gap-1.5 text-sm font-semibold text-blue-600 mt-1">
+                        <Tag className="w-4 h-4" />
+                        <span>S/N: <strong className="font-mono text-slate-800">{sn}</strong></span>
+                      </div>
+                    </div>
+                    {unit.foto_url ? (
+                      <img src={cloudinaryThumbUrl(unit.foto_url, 128)} alt={`Foto ${tipeNama}`} loading="lazy" className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-300 shrink-0" title="Foto unit belum ada">
+                        <Camera className="w-5 h-5" />
+                      </div>
+                    )}
                   </div>
 
                   {/* DETAILS LIST */}

@@ -148,3 +148,25 @@ create index on laporan_unit (id_unit);
 3. Storing ikut di riwayat atau tidak?
 4. Siapa yang boleh menautkan laporan secara manual (wajib login, seperti tab Data)?
 5. Ontime X-Ray turun (861 h → 121 h, Okt → Nov 2026, PSCP F 1): **saya tidak tahu sebabnya** dan tidak menafsirkannya; tampil hanya sebagai tanda perubahan.
+
+---
+
+## 7. Implementasi tahap 1 (20 Des 2026)
+
+Yang dibuat, **tanpa migrasi database**:
+- Tab **Peralatan** (`TabPeralatan.tsx`, ikon `Package`, gradien stone) di halaman 2 setelah Generator.
+- Detail unit `peralatan/UnitDetailSheet.tsx` (Info ⇄ Riwayat dengan CSS scroll-snap) dan `peralatan/UnitRiwayat.tsx`.
+- Modul murni `peralatanUnit.ts` (daftar unit API, kelompok lokasi/titik, cari, umur) dan `unitHistoryMatch.ts` (aturan cocok, laporan mirip, parameter Kalibrasi X-Ray), dites di `tests/unit-history-match.test.mjs`.
+- `useLaporanRiwayatStore.ts`: memuat semua laporan Perbaikan/Kegiatan/Kalibrasi (per halaman 1000) lalu dicocokkan di klien.
+- Foto unit: field **Foto Unit** di Data › Manajemen Aset › Unit Peralatan, unggah saat Simpan (`category: 'Unit'`), URL ke `unit_peralatan.foto_url`; thumbnail di kartu.
+
+Yang **belum** dibuat (butuh keputusan pengguna, lihat bagian 6): tabel `laporan_unit`, isian "Peralatan terkait" di Kegiatan, penautan manual, Storing di riwayat.
+
+Aturan cocok yang dipakai (ketat, tidak menebak):
+- Lokasi laporan dipecah per koma, dirapikan dengan `normalizeLokasi`, harus **sama persis** dengan lokasi-titik unit. Bagian dengan "&" (mis. `HBSCP 2.4 & 2.5`) dan lokasi tanpa titik tidak dicocokkan.
+- Peralatan dipecah per "," dan "&", dibandingkan tanpa spasi/tanda baca dengan jenis atau tipe unit (`Xray` = `X-Ray`; `Mirroring X-Ray` ≠ `X-Ray`; `X-Ray Rapiscan` ≠ `X-Ray Rapiscan 620DV`).
+- Fakta 20 Des 2026: tidak ada lokasi-titik dengan lebih dari satu unit API berjenis sama, jadi satu laporan tidak menunjuk dua unit sejenis.
+
+Pemeriksaan yang sudah dijalankan:
+- Jumlah riwayat di layar untuk PSCP F 1 (X-Ray 14/0/3, WTMD 0/1/3, HHMD 0/0/1 untuk Perbaikan/Kegiatan/Kalibrasi) sama dengan query SQL terpisah yang menerapkan aturan yang sama langsung di database.
+- `node --test`, `npm run build`, tampilan 390 px (Chromium) dengan data asli.

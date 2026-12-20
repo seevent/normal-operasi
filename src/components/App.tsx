@@ -20,6 +20,7 @@ import { TabShiftReport } from './features/TabShiftReport';
 import { TabBASerahTerima } from './features/TabBASerahTerima';
 import { TabPreventive } from './features/TabPreventive';
 import { TabGenerator } from './features/TabGenerator';
+import { TabPeralatan } from './features/TabPeralatan';
 import { AntigravityPet } from './features/AntigravityPet';
 import { PendingShareBar } from './shared/PendingShareBar';
 import { useAppStore } from '../store/useAppStore';
@@ -125,6 +126,13 @@ const ALL_TABS: TabItem[] = [
     icon: <Radiation className="w-4 h-4 sm:w-5 sm:h-5 text-white stroke-[2.2]" />,
     gradient: 'from-amber-600 via-amber-800 to-amber-950',
     shadowColor: '#78350f'
+  },
+  { 
+    id: 'peralatan', 
+    label: 'Peralatan', 
+    icon: <Package className="w-4 h-4 sm:w-5 sm:h-5 text-white stroke-[2.2]" />,
+    gradient: 'from-stone-400 via-stone-500 to-stone-700',
+    shadowColor: '#44403c'
   },
   { 
     id: 'data', 
@@ -465,6 +473,7 @@ export default function App() {
         {activeTab === 'ba_serah_terima' && <TabBASerahTerima key={`ba_serah_terima-${tabResetKeys['ba_serah_terima'] || 0}`} />}
         {activeTab === 'preventive' && <TabPreventive key={`preventive-${tabResetKeys['preventive'] || 0}`} />}
         {activeTab === 'generator' && <TabGenerator key={`generator-${tabResetKeys['generator'] || 0}`} />}
+        {activeTab === 'peralatan' && <TabPeralatan key={`peralatan-${tabResetKeys['peralatan'] || 0}`} />}
 
       </div>
 
