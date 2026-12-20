@@ -73,10 +73,23 @@ test('migrasi: kolom foto_sn_url, fungsi koreksi_generator hanya untuk login, fo
   assert.equal(sql.match(/k->>'foto_lama' from generator_unit/g)?.length, 2);
 });
 
-test('form Unit Peralatan memakai koreksi_generator / isi_generator_awal dan menyimpan foto_sn_url', () => {
-  const src = readFileSync(new URL('../src/components/features/UnitPeralatanManager.tsx', import.meta.url), 'utf8');
+test('hook bersama useUnitMediaForm: rpc koreksi_generator / isi_generator_awal, foto_url & foto_sn_url', () => {
+  const src = readFileSync(new URL('../src/components/features/unit-form/useUnitMediaForm.ts', import.meta.url), 'utf8');
   assert.match(src, /supabase\.rpc\('koreksi_generator', \{ p_id: a\.id, p_sn: a\.sn, p_foto_url: fotoUrl \}\)/);
   assert.match(src, /supabase\.rpc\('isi_generator_awal'/);
-  assert.match(src, /payload\.foto_sn_url = /);
-  assert.match(src, /planGeneratorEdits\(generatorRows, editingId, genDrafts\)/);
+  assert.match(src, /payload\.foto_url = /);
+  assert.match(src, /if \(isXRay\) payload\.foto_sn_url = /);
+  assert.match(src, /planGeneratorEdits\(generatorRows, unitId, genDrafts\)/);
+});
+
+test('form Data › Unit Peralatan dan modal Edit Unit di Penempatan Mesin memakai komponen yang sama', () => {
+  for (const file of ['UnitPeralatanManager.tsx', 'AssetManager.tsx']) {
+    const src = readFileSync(new URL(`../src/components/features/${file}`, import.meta.url), 'utf8');
+    assert.match(src, /<UnitMediaFields media=\{/, file);
+    assert.match(src, /\.planGenerators\(/, file);
+    assert.match(src, /\.applyPhotos\(payload, /, file);
+    assert.match(src, /\.saveGenerators\(/, file);
+  }
+  const asset = readFileSync(new URL('../src/components/features/AssetManager.tsx', import.meta.url), 'utf8');
+  assert.match(asset, /unit_peralatan \( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, catatan, kode_sumber, foto_url, foto_sn_url \)/);
 });
