@@ -153,6 +153,8 @@ Menyimpan inventaris unit fisik peralatan per nomor seri (SN) dan status operasi
 | `catatan` | `TEXT` | NULL | Catatan riwayat atau kondisi khusus unit. |
 | `created_at` | `TIMESTAMPTZ` | DEFAULT `now()` | Waktu pencatatan unit. |
 | `kode_sumber` | `TEXT` | NULL, UNIQUE | Kode sumber Bapeten unit X-Ray (tanda unit sudah didaftarkan ke Bapeten). Tidak wajib; berbeda dari `no_sertifikasi`. **1 kode = 1 unit**: indeks unik `unit_peralatan_kode_sumber_unique` pada `upper(btrim(kode_sumber))`; teks kosong ditolak constraint (`null` bila tidak diisi). Diisi hanya di tab Data › Unit Peralatan (field tampil bila jenis = X-Ray). Tidak masuk pesan WA. Migrasi `supabase/migrations/20261210120000_generator_unit.sql`. |
+| `foto_url` | `TEXT` | NULL | Foto unit (Cloudinary folder `SSES_T2_Dokumentasi/Unit`). Diisi di tab Data › Unit Peralatan; tampil di detail unit tab Peralatan. |
+| `foto_sn_url` | `TEXT` | NULL, CHECK `^https://` | Foto label/plat S/N unit X-Ray (opsional; field tampil bila jenis = X-Ray). Diisi di tab Data › Unit Peralatan; tampil sebagai foto kecil di baris Serial number detail unit tab Peralatan. Ikut di `referenced_media_urls()` dan `preview_report_range()`. Migrasi `supabase/migrations/20261220120000_unit_foto_sn_dan_koreksi_generator.sql`. |
 
 ---
 
@@ -325,13 +327,15 @@ Satu baris per **pemasangan** generator pada posisi `Vertikal` / `Horizontal` se
 | `serial_number`, `sn_tabung` | S/N generator (wajib) dan S/N tabung (opsional). S/N tabung tidak masuk pesan WA. |
 | `foto_url` | Foto generator (wajib, `https://`; Cloudinary folder `SSES_T2_Dokumentasi/Generator`). Ikut di `referenced_media_urls()` dan `preview_report_range()`. |
 | `dipasang_pada`, `dipasang_kembali`, `sumber`, `id_laporan`, `teknisi` | Waktu pasang; `true` bila S/N pernah terpasang di posisi yang sama unit ini; `perbaikan` / `kegiatan` / `data_awal`; FK `laporan_operasional` (SET NULL). |
+| `riwayat_koreksi` | `JSONB` array, default `[]`. Satu entri per koreksi lewat `koreksi_generator()`: `{pada, oleh (auth.uid), sn_lama, foto_lama, sn_baru, foto_baru}`. `foto_lama` ikut di `referenced_media_urls()` dan `preview_report_range()`. Migrasi `supabase/migrations/20261220120000_unit_foto_sn_dan_koreksi_generator.sql`. |
 | `dilepas_pada`, `kondisi_dilepas`, `catatan_dilepas`, `dipindah_ke_unit`, `dilepas_oleh_laporan` | Diisi saat dilepas. `kondisi_dilepas` ∈ `Rusak` / `Normal` / `Dipindah` (S/N dipasang di unit lain). Catatan opsional dari form menempel di generator **lama**. |
 
 * Indeks unik parsial: satu generator aktif per (`id_unit`, `posisi`) dan satu baris aktif per S/N (`upper(btrim(serial_number))`).
 * RLS: `SELECT` untuk `anon` & `authenticated`; tidak ada hak tulis tabel. **Tulis hanya lewat fungsi** `SECURITY DEFINER`:
   * `ganti_generator(p_unit, p_items jsonb, p_id_laporan, p_teknisi, p_sumber)` — dipanggil tab Perbaikan/Kegiatan setelah laporan tersimpan (anon boleh `EXECUTE`). 1–2 item `{posisi, sn, sn_tabung, foto_url, kondisi_lama, catatan}` dalam satu transaksi: S/N yang aktif di unit lain dilepas sebagai `Dipindah`, generator lama di posisi tujuan dilepas dengan kondisi & catatannya, lalu baris baru disisipkan. Kirim ulang dengan laporan & S/N yang sama tidak mencatat dua kali.
-  * `isi_generator_awal(p_unit, p_posisi, p_sn, p_foto_url, p_sn_tabung)` — hanya `authenticated` (admin), untuk generator yang sudah terpasang sebelum fitur ada; hanya untuk posisi yang belum tercatat.
-* Dibaca oleh tab Generator, form Ganti Generator (Perbaikan/Kegiatan), dan tab Data (S/N generator, hanya baca) lewat `src/store/useGeneratorStore.ts`.
+  * `isi_generator_awal(p_unit, p_posisi, p_sn, p_foto_url, p_sn_tabung)` — hanya `authenticated` (admin), untuk generator yang sudah terpasang sebelum fitur ada; hanya untuk posisi yang belum tercatat. Juga dipanggil form Data › Unit Peralatan saat posisi belum tercatat diisi S/N + foto.
+  * `koreksi_generator(p_id, p_sn, p_foto_url)` — hanya `authenticated` (admin), dari form Data › Unit Peralatan. **Koreksi data** (salah ketik S/N, foto kurang jelas) pada baris yang masih terpasang; baris yang sudah dilepas ditolak. S/N yang sedang aktif di unit/posisi lain ditolak. Nilai lama dicatat di `riwayat_koreksi`; tanpa perubahan tidak menambah entri. Penggantian generator tetap lewat `ganti_generator()`.
+* Dibaca oleh tab Generator, form Ganti Generator (Perbaikan/Kegiatan), tab Data (S/N & foto generator, koreksi lewat Edit), dan detail unit tab Peralatan lewat `src/store/useGeneratorStore.ts`.
 
 ---
 

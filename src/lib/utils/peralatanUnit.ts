@@ -23,6 +23,8 @@ export interface PeralatanUnit {
   kodeSumber: string;
   catatan: string;
   fotoUrl: string;
+  /** Foto label S/N unit (opsional, diisi untuk X-Ray). */
+  fotoSnUrl: string;
 }
 
 const clean = (v: unknown) => String(v ?? '').trim();
@@ -70,6 +72,7 @@ export const buildPeralatanUnits = (penempatanData: any[] | null | undefined): P
       kodeSumber: clean(u.kode_sumber),
       catatan: clean(u.catatan),
       fotoUrl: clean(u.foto_url),
+      fotoSnUrl: clean(u.foto_sn_url),
     });
   }
   return units.sort(compareUnits);
