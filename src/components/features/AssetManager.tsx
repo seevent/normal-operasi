@@ -8,6 +8,7 @@ import { UnitPeralatanManager } from './UnitPeralatanManager';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { matchesAssetSearch } from '../../lib/utils/assetSearch';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { useAppStore } from '../../store/useAppStore';
 import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
 import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
 
@@ -25,7 +26,8 @@ type TabType = 'penempatan' | 'lokasi' | 'peralatan' | 'unit';
 export const AssetManager: React.FC = () => {
   const { initializeSupabaseData } = useMasterDataStore();
   
-  const [activeTab, setActiveTab] = useState<TabType>('penempatan');
+  // Dibuka dari tab Peralatan ("Buka Data"): langsung ke Unit Peralatan.
+  const [activeTab, setActiveTab] = useState<TabType>(() => (useAppStore.getState().dataUnitSearch !== null ? 'unit' : 'penempatan'));
   
   // Base Data for Penempatan Tab
   const [locations, setLocations] = useState<any[]>([]);

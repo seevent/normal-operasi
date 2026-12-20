@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { 
@@ -11,6 +11,7 @@ import { cloudinaryThumbUrl } from '../../lib/utils/cloudinaryThumb';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { findKodeSumberOwner, isUniqueViolation, kodeSumberDobelMessage, normalizeKodeSumber, unitLabel } from '../../lib/utils/kodeSumber';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { useAppStore } from '../../store/useAppStore';
 import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
 import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
 
@@ -28,7 +29,16 @@ export const UnitPeralatanManager: React.FC = () => {
   // Filters
   const [filterJenis, setFilterJenis] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // Dibuka dari tab Peralatan ("Buka Data"): kotak cari terisi S/N unit tersebut.
+  const [searchQuery, setSearchQuery] = useState<string>(() => useAppStore.getState().dataUnitSearch ?? '');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Permintaan dari tab Peralatan dipakai sekali: setelah terisi, hapus dari store dan tampilkan kotak cari.
+  useEffect(() => {
+    if (useAppStore.getState().dataUnitSearch === null) return;
+    useAppStore.getState().clearDataUnitSearch();
+    searchInputRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
 
   // Form state
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -582,6 +592,7 @@ export const UnitPeralatanManager: React.FC = () => {
         <div className="flex-1 relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

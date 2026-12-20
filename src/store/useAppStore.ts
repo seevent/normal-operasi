@@ -29,6 +29,15 @@ const DEFAULT_DURATION_MS: Record<PetTone, number> = {
 interface AppState {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+
+  /**
+   * Permintaan membuka Data › Manajemen Aset › Unit Peralatan dengan kotak cari terisi
+   * (mis. S/N dari tab Peralatan). Bertahan sampai Unit Peralatan terpasang, jadi tetap
+   * berlaku bila pengguna harus login dulu. `null` berarti tidak ada permintaan.
+   */
+  dataUnitSearch: string | null;
+  openDataUnit: (search: string) => void;
+  clearDataUnitSearch: () => void;
   isCopied: boolean;
   setIsCopied: (val: boolean) => void;
 
@@ -70,6 +79,10 @@ let petMessageCounter = 0;
 export const useAppStore = create<AppState>((set) => ({
   activeTab: 'initial',
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  dataUnitSearch: null,
+  openDataUnit: (search) => set({ dataUnitSearch: search, activeTab: 'data' }),
+  clearDataUnitSearch: () => set({ dataUnitSearch: null }),
   isCopied: false,
   setIsCopied: (val) => set({ isCopied: val }),
 

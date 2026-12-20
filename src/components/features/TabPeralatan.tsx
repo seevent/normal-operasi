@@ -45,7 +45,7 @@ export const TabPeralatan: React.FC = () => {
   const penempatanData = useMasterDataStore(s => s.penempatanData);
   const { rows, loading, loaded, error, fetchLaporan } = useLaporanRiwayatStore();
   const { rows: generatorRows, fetchGenerators } = useGeneratorStore();
-  const setActiveTab = useAppStore(s => s.setActiveTab);
+  const openDataUnit = useAppStore(s => s.openDataUnit);
 
   const [query, setQuery] = useState('');
   const [jenis, setJenis] = useState('Semua');
@@ -229,7 +229,7 @@ export const TabPeralatan: React.FC = () => {
           onSelectUnit={u => setSelectedId(u.unitId)}
           onOpenData={() => {
             setSelectedId(null);
-            setActiveTab('data');
+            openDataUnit(selected.sn || '');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
