@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { 
@@ -6,13 +6,15 @@ import {
   Cpu, Tag, ShieldCheck, Calendar, Building2, AlertCircle, 
   CheckCircle2, Clock, Box, AlertTriangle, Layers, Zap, Radiation, Camera
 } from 'lucide-react';
-import { uploadPhotoToCloudinary } from '../../lib/services/cloudinaryService';
 import { cloudinaryThumbUrl } from '../../lib/utils/cloudinaryThumb';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { findKodeSumberOwner, isUniqueViolation, kodeSumberDobelMessage, normalizeKodeSumber, unitLabel } from '../../lib/utils/kodeSumber';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { useAppStore } from '../../store/useAppStore';
 import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
 import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
+import { UnitMediaFields } from './unit-form/UnitMediaFields';
+import { useUnitMediaForm } from './unit-form/useUnitMediaForm';
 
 export const UnitPeralatanManager: React.FC = () => {
   const { initializeSupabaseData, penempatanData } = useMasterDataStore();
@@ -28,7 +30,16 @@ export const UnitPeralatanManager: React.FC = () => {
   // Filters
   const [filterJenis, setFilterJenis] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // Dibuka dari tab Peralatan ("Buka Data"): kotak cari terisi S/N unit tersebut.
+  const [searchQuery, setSearchQuery] = useState<string>(() => useAppStore.getState().dataUnitSearch ?? '');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Permintaan dari tab Peralatan dipakai sekali: setelah terisi, hapus dari store dan tampilkan kotak cari.
+  useEffect(() => {
+    if (useAppStore.getState().dataUnitSearch === null) return;
+    useAppStore.getState().clearDataUnitSearch();
+    searchInputRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
 
   // Form state
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -46,10 +57,8 @@ export const UnitPeralatanManager: React.FC = () => {
   const [formStatus, setFormStatus] = useState<string>('operasi');
   const [formCatatan, setFormCatatan] = useState<string>('');
   const [formKodeSumber, setFormKodeSumber] = useState<string>('');
-  // Foto unit: URL tersimpan (unit_peralatan.foto_url) atau file baru yang diunggah saat Simpan.
-  const [formFotoUrl, setFormFotoUrl] = useState<string>('');
-  const [formFotoFile, setFormFotoFile] = useState<File | null>(null);
-  const [formFotoPreview, setFormFotoPreview] = useState<string>('');
+  // Foto unit, foto S/N (X-Ray), dan generator (X-Ray): dipakai bersama modal Edit Unit di Penempatan Mesin.
+  const media = useUnitMediaForm();
   const isFormXRay = isXRayJenis(jenisList.find(j => j.id === formJenis)?.nama);
 
   const MILIK_OPTIONS = [
@@ -99,17 +108,8 @@ export const UnitPeralatanManager: React.FC = () => {
     setFormStatus('operasi');
     setFormCatatan('');
     setFormKodeSumber('');
-    setFotoFile(null);
-    setFormFotoUrl('');
+    media.load(null, []);
     setErrorMsg('');
-  };
-
-  const setFotoFile = (file: File | null) => {
-    setFormFotoFile(file);
-    setFormFotoPreview(prev => {
-      if (prev) URL.revokeObjectURL(prev);
-      return file ? URL.createObjectURL(file) : '';
-    });
   };
 
   const handleOpenAdd = () => {
@@ -140,8 +140,7 @@ export const UnitPeralatanManager: React.FC = () => {
     setFormStatus(unit.status || 'operasi');
     setFormCatatan(unit.catatan || '');
     setFormKodeSumber(unit.kode_sumber || '');
-    setFotoFile(null);
-    setFormFotoUrl(unit.foto_url || '');
+    media.load(unit, generatorRows);
     setErrorMsg('');
     setIsFormOpen(true);
   };
@@ -179,18 +178,19 @@ export const UnitPeralatanManager: React.FC = () => {
     // Unit non X-Ray tidak menyentuh kolom kode_sumber (field tidak tampil).
     if (isFormXRay) payload.kode_sumber = kodeSumber;
 
+    // Generator hanya untuk unit X-Ray yang sudah tersimpan; dicek dulu sebelum apa pun disimpan.
+    const genPlan = media.planGenerators(isFormXRay, editingId, generatorRows);
+    if (genPlan.error) {
+      setErrorMsg(genPlan.error);
+      return;
+    }
+
     setSaving(true);
     setErrorMsg('');
 
     try {
       // Foto baru diunggah dulu (dikompres di uploadPhotoToCloudinary); yang disimpan hanya URL-nya.
-      if (formFotoFile) {
-        const res = await uploadPhotoToCloudinary(formFotoFile, undefined, { category: 'Unit' });
-        if (res.status !== 'success' || !res.url) throw new Error(`Foto unit gagal diunggah: ${res.message || 'tanpa keterangan'}`);
-        payload.foto_url = res.url;
-      } else {
-        payload.foto_url = formFotoUrl || null;
-      }
+      await media.applyPhotos(payload, isFormXRay);
 
       if (editingId) {
         const { error } = await supabase
@@ -203,6 +203,17 @@ export const UnitPeralatanManager: React.FC = () => {
           .from('unit_peralatan')
           .insert(payload);
         if (error) throw error;
+      }
+
+      // Generator: data unit sudah tersimpan; kegagalan di sini dilaporkan terpisah dan form tetap terbuka.
+      if (editingId) {
+        try {
+          await media.saveGenerators(editingId, genPlan.actions);
+        } catch (genErr) {
+          await loadData();
+          initializeSupabaseData();
+          throw genErr;
+        }
       }
 
       await loadData();
@@ -498,49 +509,9 @@ export const UnitPeralatanManager: React.FC = () => {
               />
             </div>
 
-            {/* 9. FOTO UNIT */}
+            {/* 9. FOTO UNIT, FOTO S/N & GENERATOR (X-Ray) */}
             <div className="md:col-span-2 lg:col-span-3">
-              <label className="block text-xs font-bold text-blue-900 mb-1 flex items-center gap-1">
-                <Camera className="w-3.5 h-3.5 text-blue-600" /> Foto Unit (Opsional)
-              </label>
-              <div className="flex items-center gap-3">
-                {formFotoPreview || formFotoUrl ? (
-                  <img
-                    src={formFotoPreview || cloudinaryThumbUrl(formFotoUrl, 192)}
-                    alt="Foto unit"
-                    className="w-24 h-24 rounded-xl object-cover border border-blue-200 bg-white shrink-0"
-                  />
-                ) : (
-                  <div className="w-24 h-24 rounded-xl border-2 border-dashed border-blue-200 bg-white flex items-center justify-center text-slate-300 shrink-0">
-                    <Camera className="w-7 h-7" />
-                  </div>
-                )}
-                <div className="flex flex-col gap-2">
-                  <label className="min-h-[44px] px-4 inline-flex items-center gap-1.5 rounded-xl bg-white border border-blue-300 text-sm font-bold text-blue-700 cursor-pointer hover:bg-blue-50">
-                    <Camera className="w-4 h-4" /> {formFotoPreview || formFotoUrl ? 'Ganti foto' : 'Ambil / pilih foto'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0] || null;
-                        if (f) setFotoFile(f);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {(formFotoPreview || formFotoUrl) && (
-                    <button
-                      type="button"
-                      onClick={() => { setFotoFile(null); setFormFotoUrl(''); }}
-                      className="min-h-[44px] px-4 inline-flex items-center gap-1.5 rounded-xl text-sm font-bold text-rose-600 hover:bg-rose-50"
-                    >
-                      <Trash2 className="w-4 h-4" /> Hapus foto
-                    </button>
-                  )}
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">1 foto per unit. Diunggah saat Simpan; tampil di detail unit pada tab Peralatan.</p>
+              <UnitMediaFields media={media} isXRay={isFormXRay} unitId={editingId} generatorRows={generatorRows} />
             </div>
 
             {/* 10. CATATAN */}
@@ -582,6 +553,7 @@ export const UnitPeralatanManager: React.FC = () => {
         <div className="flex-1 relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -721,7 +693,7 @@ export const UnitPeralatanManager: React.FC = () => {
                           {g.sn ? <span className="font-bold font-mono text-slate-800 break-all text-right">{g.sn}</span> : <span className="italic text-slate-400">belum tercatat</span>}
                         </div>
                       ))}
-                      <p className="text-[10px] text-slate-400 mt-1.5">Hanya baca · diubah lewat Perbaikan / Kegiatan / tab Generator</p>
+                      <p className="text-[10px] text-slate-400 mt-1.5">Koreksi S/N/foto lewat Edit · penggantian lewat Perbaikan / Kegiatan</p>
                     </div>
                   )}
                 </div>

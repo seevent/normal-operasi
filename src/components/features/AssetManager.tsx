@@ -8,6 +8,9 @@ import { UnitPeralatanManager } from './UnitPeralatanManager';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
 import { matchesAssetSearch } from '../../lib/utils/assetSearch';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
+import { useAppStore } from '../../store/useAppStore';
+import { UnitMediaFields } from './unit-form/UnitMediaFields';
+import { useUnitMediaForm } from './unit-form/useUnitMediaForm';
 import { activeGeneratorAt } from '../../lib/utils/generatorUnit';
 import { GENERATOR_POSISI, isXRayJenis } from '../../lib/utils/generatorMessage';
 
@@ -25,7 +28,8 @@ type TabType = 'penempatan' | 'lokasi' | 'peralatan' | 'unit';
 export const AssetManager: React.FC = () => {
   const { initializeSupabaseData } = useMasterDataStore();
   
-  const [activeTab, setActiveTab] = useState<TabType>('penempatan');
+  // Dibuka dari tab Peralatan ("Buka Data"): langsung ke Unit Peralatan.
+  const [activeTab, setActiveTab] = useState<TabType>(() => (useAppStore.getState().dataUnitSearch !== null ? 'unit' : 'penempatan'));
   
   // Base Data for Penempatan Tab
   const [locations, setLocations] = useState<any[]>([]);
@@ -69,6 +73,9 @@ export const AssetManager: React.FC = () => {
   const [editUnitCatatan, setEditUnitCatatan] = useState<string>('');
   const [savingUnit, setSavingUnit] = useState<boolean>(false);
   const [editUnitError, setEditUnitError] = useState<string>('');
+  // Foto unit, foto S/N (X-Ray), dan generator (X-Ray): sama dengan form Data › Unit Peralatan.
+  const [editUnitIsXRay, setEditUnitIsXRay] = useState<boolean>(false);
+  const unitMedia = useUnitMediaForm();
 
   useEffect(() => {
     if (activeTab === 'penempatan') {
@@ -99,7 +106,7 @@ export const AssetManager: React.FC = () => {
           id_lokasi,
           id_unit,
           tipe_peralatan ( id, id_jenis, nama, jenis_peralatan ( nama ) ),
-          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, catatan, kode_sumber ),
+          unit_peralatan ( id, serial_number, milik, status, no_sertifikasi, tahun_instalasi, ampere, catatan, kode_sumber, foto_url, foto_sn_url ),
           titik_lokasi ( id, nomor ),
           lokasi ( id, nama )
         `)
@@ -282,8 +289,10 @@ export const AssetManager: React.FC = () => {
   };
 
   // --- Handler Edit Unit Fisik ---
-  const handleOpenEditUnit = (unit: any) => {
+  const handleOpenEditUnit = (unit: any, isXRay: boolean) => {
     setEditingUnit(unit);
+    setEditUnitIsXRay(isXRay);
+    unitMedia.load(unit, generatorRows);
     setEditUnitSn(unit.serial_number || '');
     if (MILIK_OPTIONS.includes(unit.milik || 'API')) {
       setEditUnitMilik(unit.milik || 'API');
@@ -302,6 +311,12 @@ export const AssetManager: React.FC = () => {
 
   const handleSaveEditUnit = async () => {
     if (!editingUnit) return;
+    // Isian generator dicek dulu sebelum apa pun disimpan.
+    const genPlan = unitMedia.planGenerators(editUnitIsXRay, editingUnit.id, generatorRows);
+    if (genPlan.error) {
+      setEditUnitError(genPlan.error);
+      return;
+    }
     setSavingUnit(true);
     setEditUnitError('');
     try {
@@ -309,20 +324,32 @@ export const AssetManager: React.FC = () => {
         ? (editUnitCustomMilik.trim() || 'Lainnya') 
         : editUnitMilik;
 
+      const payload: Record<string, unknown> = {
+        serial_number: editUnitSn.trim() || null,
+        milik: finalMilik,
+        status: editUnitStatus,
+        no_sertifikasi: editUnitNoSertifikasi.trim() || null,
+        tahun_instalasi: editUnitTahunInstalasi ? parseInt(editUnitTahunInstalasi, 10) : null,
+        ampere: editUnitAmpere.trim() || null,
+        catatan: editUnitCatatan.trim() || null
+      };
+      await unitMedia.applyPhotos(payload, editUnitIsXRay);
+
       const { error: unitErr } = await supabase
         .from('unit_peralatan')
-        .update({
-          serial_number: editUnitSn.trim() || null,
-          milik: finalMilik,
-          status: editUnitStatus,
-          no_sertifikasi: editUnitNoSertifikasi.trim() || null,
-          tahun_instalasi: editUnitTahunInstalasi ? parseInt(editUnitTahunInstalasi, 10) : null,
-          ampere: editUnitAmpere.trim() || null,
-          catatan: editUnitCatatan.trim() || null
-        })
+        .update(payload)
         .eq('id', editingUnit.id);
 
       if (unitErr) throw unitErr;
+
+      // Data unit sudah tersimpan; kegagalan generator dilaporkan terpisah dan modal tetap terbuka.
+      try {
+        await unitMedia.saveGenerators(editingUnit.id, genPlan.actions);
+      } catch (genErr) {
+        await loadBaseData();
+        initializeSupabaseData();
+        throw genErr;
+      }
 
       setEditingUnit(null);
       await loadBaseData();
@@ -639,7 +666,7 @@ export const AssetManager: React.FC = () => {
 
                           {asset.unit_peralatan && (
                             <button 
-                              onClick={() => handleOpenEditUnit(asset.unit_peralatan)}
+                              onClick={() => handleOpenEditUnit(asset.unit_peralatan, isXRayJenis(asset.tipe_peralatan?.jenis_peralatan?.nama))}
                               className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg transition-colors whitespace-nowrap"
                               title="Ubah rincian unit fisik (S/N, kepemilikan, status)"
                             >
@@ -857,6 +884,8 @@ export const AssetManager: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <UnitMediaFields media={unitMedia} isXRay={editUnitIsXRay} unitId={editingUnit.id} generatorRows={generatorRows} />
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Catatan Khusus</label>

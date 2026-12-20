@@ -12,6 +12,7 @@ import { PreventiveAssetManager } from './preventive-assets/PreventiveAssetManag
 import { PreventiveGroupManager } from './preventive-assets/PreventiveGroupManager';
 import { TipEquipmentConfig } from './tip-config/TipEquipmentConfig';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
+import { useAppStore } from '../../store/useAppStore';
 
 export const TabData: React.FC = () => {
   const { user, logout } = useAuthStore();
@@ -134,7 +135,8 @@ const AdminLogin: React.FC = () => {
 // ==========================================
 const LocalDataEditor: React.FC = () => {
   const store = useMasterDataStore();
-  const [activeSubTab, setActiveSubTab] = useState('upload_jadwal');
+  // Dibuka dari tab Peralatan ("Buka Data"): langsung ke Manajemen Aset.
+  const [activeSubTab, setActiveSubTab] = useState(() => (useAppStore.getState().dataUnitSearch !== null ? 'manajemen_aset' : 'upload_jadwal'));
   const subTabNavRef = useRef<HTMLDivElement>(null);
 
   // Ada sembilan sub-tab pada bilah yang bisa digeser; tanpa ini tab yang baru dipilih bisa tersembunyi.

@@ -1,9 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { Calendar, AlertCircle, Share2, CheckCircle, FileText, User, RefreshCw } from 'lucide-react';
+import { Calendar, AlertCircle, Share2, CheckCircle, FileText, User, RefreshCw, Camera } from 'lucide-react';
 import { MonitorSearchIcon } from '../shared/MonitorSearchIcon';
 import { sayPet, useAppStore } from '../../store/useAppStore';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { PhotoUploader, Photo } from '../shared/PhotoUploader';
+import type { PhotoAnnotation } from '../shared/PhotoUploader';
 import { getStoringValidLocations, getGeneralLokasiOptions, getAcNomorOptions, checkNeedsStoringSupervisorAvsec, getStoringSupervisorLocations } from '../../lib/utils/locationRules';
 import { generateWA_Storing } from '../../lib/utils/waGenerator';
 import { shareReportWithMedia } from '../../lib/services/shareService';
@@ -20,6 +21,21 @@ import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 import { StoringPreventivePreview } from './storing/StoringPreventivePreview';
 import { usePreventiveStore } from '../../store/usePreventiveStore';
 import { sendStoringCollageToPreventive } from '../../lib/services/storingPreventiveSync';
+import type { StoringPreventiveResult } from '../../lib/services/storingPreventiveSync';
+import { nextStoringPeralatan, removedEquipWithMedia, confirmRemoveMessage, keepEquipEntries, equipWithMedia } from '../../lib/utils/storingPhotos';
+
+/** Lampiran satu peralatan: foto/video, kolase hasil LiveCollagePreview, dan teks kolasenya. */
+interface EquipMedia {
+  photos: Photo[];
+  collage: File | null;
+  annotation: PhotoAnnotation | undefined;
+}
+const EMPTY_MEDIA: EquipMedia = { photos: [], collage: null, annotation: undefined };
+const revokePhotos = (list: readonly Photo[]) => {
+  list.forEach((p) => {
+    if (p.preview && p.preview.startsWith('blob:')) URL.revokeObjectURL(p.preview);
+  });
+};
 
 export const TabStoring: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -45,30 +61,36 @@ export const TabStoring: React.FC = () => {
     supervisorAvsecMap: {} as Record<string, string>
   });
 
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [autoCollageFile, setAutoCollageFile] = useState<File | null>(null);
-  const [collageAnnotation, setCollageAnnotation] = useState<any>(undefined);
+  // Lampiran per peralatan yang dicentang (kunci = nama peralatan).
+  const [mediaByEquip, setMediaByEquip] = useState<Record<string, EquipMedia>>({});
+  const photosByEquip = React.useMemo(
+    () => Object.fromEntries(Object.entries(mediaByEquip).map(([k, m]) => [k, m.photos])) as Record<string, Photo[]>,
+    [mediaByEquip],
+  );
+  const updateMedia = (equip: string, fn: (m: EquipMedia) => EquipMedia) => {
+    setMediaByEquip((prev) => ({ ...prev, [equip]: fn(prev[equip] ?? EMPTY_MEDIA) }));
+  };
+  const updatePhotos = (equip: string, fn: (photos: Photo[]) => Photo[]) => {
+    updateMedia(equip, (m) => ({ ...m, photos: fn(m.photos) }));
+  };
 
   // Daftar aset & group Preventive dipakai untuk pratinjau & pengiriman kolase ke foto group Preventive Daily.
   React.useEffect(() => {
     if (usePreventiveStore.getState().loadState === 'idle') void usePreventiveStore.getState().refresh();
   }, []);
-  const preventiveForm = React.useMemo(
-    () => ({ peralatan: storingData.peralatan, acLokasi: storingData.acLokasi, acNomor: storingData.acNomor }),
+  // Pratinjau Preventive per peralatan: kolase tiap peralatan hanya dikirim ke group yang tersentuh peralatan itu.
+  const preventiveFormByEquip = React.useMemo(
+    () => Object.fromEntries(storingData.peralatan.map((equip) => [equip, { peralatan: [equip], acLokasi: storingData.acLokasi, acNomor: storingData.acNomor }])),
     [storingData.peralatan, storingData.acLokasi, storingData.acNomor],
   );
-  const hasImagePhoto = photos.some((p) => !p.file?.type?.startsWith('video/'));
+  const hasImagePhotoFor = (equip: string) => (photosByEquip[equip] ?? []).some((p) => !p.file?.type?.startsWith('video/'));
 
-  const photosRef = React.useRef(photos);
-  photosRef.current = photos;
+  const mediaRef = React.useRef(mediaByEquip);
+  mediaRef.current = mediaByEquip;
 
   React.useEffect(() => {
     return () => {
-      photosRef.current.forEach(p => {
-        if (p.preview && p.preview.startsWith('blob:')) {
-          URL.revokeObjectURL(p.preview);
-        }
-      });
+      Object.values(mediaRef.current).forEach((m) => revokePhotos(m.photos));
     };
   }, []);
 
@@ -120,17 +142,17 @@ export const TabStoring: React.FC = () => {
   };
 
   const handleStoringEquipToggle = (equip: string) => {
+    const newPeralatan = nextStoringPeralatan(storingData.peralatan, equip);
+    // Lampiran peralatan yang centangnya lepas ikut dibuang: minta konfirmasi bila ada isinya.
+    const confirmText = confirmRemoveMessage(removedEquipWithMedia(storingData.peralatan, newPeralatan, photosByEquip));
+    if (confirmText && !window.confirm(confirmText)) return;
+    const dropped = Object.entries(mediaByEquip).filter(([k]) => !newPeralatan.includes(k));
+    if (dropped.length > 0) {
+      dropped.forEach(([, m]) => revokePhotos(m.photos));
+      setMediaByEquip((prev) => keepEquipEntries(prev, newPeralatan));
+    }
+
     setStoringData(prev => {
-      let newPeralatan = [...prev.peralatan];
-      if (newPeralatan.includes(equip)) {
-        newPeralatan = newPeralatan.filter(e => e !== equip);
-      } else {
-        if (equip === 'Access Control' || equip.toLowerCase() === 'mirroring x-ray') {
-          newPeralatan = [equip];
-        } else if (!newPeralatan.some(e => e === 'Access Control' || e.toLowerCase() === 'mirroring x-ray')) {
-          newPeralatan.push(equip);
-        }
-      }
       const newShowSupervisor = checkNeedsStoringSupervisorAvsec(newPeralatan, [], {});
 
       // Reset lokasi & nomor jika kombinasi peralatan berubah drastis
@@ -146,8 +168,8 @@ export const TabStoring: React.FC = () => {
     });
   };
 
-  // === Photo Handlers ===
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // === Photo Handlers (per peralatan) ===
+  const handlePhotoUpload = async (equip: string, e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const files = Array.from(e.target.files);
       const compressedResults = await Promise.all(files.map(f => compressImageFile(f)));
@@ -158,12 +180,12 @@ export const TabStoring: React.FC = () => {
         preview: res.preview,
         zoom: 1
       }));
-      setPhotos(prev => [...prev, ...newPhotos]);
+      updatePhotos(equip, prev => [...prev, ...newPhotos]);
     }
   };
 
-  const removePhoto = (index: number) => {
-    setPhotos(prev => {
+  const removePhoto = (equip: string, index: number) => {
+    updatePhotos(equip, prev => {
       const newPhotos = [...prev];
       URL.revokeObjectURL(newPhotos[index].preview);
       newPhotos.splice(index, 1);
@@ -171,8 +193,8 @@ export const TabStoring: React.FC = () => {
     });
   };
 
-  const updatePhotoZoom = (index: number, delta: number) => {
-    setPhotos(prev => {
+  const updatePhotoZoom = (equip: string, index: number, delta: number) => {
+    updatePhotos(equip, prev => {
       const newPhotos = [...prev];
       const currentZoom = newPhotos[index].zoom || 1;
       newPhotos[index] = {
@@ -183,7 +205,7 @@ export const TabStoring: React.FC = () => {
     });
   };
 
-  const handlePhotoDrop = (e: React.DragEvent | any, targetIndex: number) => {
+  const handlePhotoDrop = (equip: string, e: React.DragEvent | any, targetIndex: number) => {
     e.preventDefault();
     const sourceIndexStr = e.dataTransfer?.getData('text/plain');
     if (!sourceIndexStr) return;
@@ -191,7 +213,7 @@ export const TabStoring: React.FC = () => {
     const sourceIndex = parseInt(sourceIndexStr, 10);
     if (sourceIndex === targetIndex || isNaN(sourceIndex)) return;
     
-    setPhotos(prev => {
+    updatePhotos(equip, prev => {
       const newPhotos = [...prev];
       const [movedPhoto] = newPhotos.splice(sourceIndex, 1);
       newPhotos.splice(targetIndex, 0, movedPhoto);
@@ -199,8 +221,8 @@ export const TabStoring: React.FC = () => {
     });
   };
 
-  const handlePhotoEdit = (index: number, updatedPhoto: any) => {
-    setPhotos(prev => {
+  const handlePhotoEdit = (equip: string, index: number, updatedPhoto: any) => {
+    updatePhotos(equip, prev => {
       const newPhotos = [...prev];
       newPhotos[index] = updatedPhoto;
       return newPhotos;
@@ -244,28 +266,31 @@ export const TabStoring: React.FC = () => {
       return;
     }
     
-    let generatedCollageFile: File | null = null;
-    const finalFilesToShare: File[] = [];
-
-    if (photos.length > 0) {
-      const imagePhotos = photos.filter(p => !p.file?.type?.startsWith('video/'));
-      const videoFiles = photos.filter(p => p.file?.type?.startsWith('video/')).map(p => p.file);
+    // Satu grup kiriman per peralatan (urutan centang): kolase/foto tunggal peralatan itu lalu videonya.
+    const equipGroups: { equip: string; collage: File | null; files: File[] }[] = [];
+    for (const equip of equipWithMedia(storingData.peralatan, photosByEquip)) {
+      const media = mediaByEquip[equip] ?? EMPTY_MEDIA;
+      const imagePhotos = media.photos.filter(p => !p.file?.type?.startsWith('video/'));
+      const videoFiles = media.photos.filter(p => p.file?.type?.startsWith('video/')).map(p => p.file);
+      let collage: File | null = null;
 
       if (imagePhotos.length === 1) {
-        generatedCollageFile = imagePhotos[0].file || null;
+        collage = imagePhotos[0].file || null;
       } else if (imagePhotos.length > 1) {
-        if (autoCollageFile) {
-          generatedCollageFile = autoCollageFile;
+        if (media.collage) {
+          collage = media.collage;
         } else {
-          const collageResult = await processPhotosToCollage(imagePhotos, collageAnnotation);
+          const collageResult = await processPhotosToCollage(imagePhotos, media.annotation);
           if (collageResult) {
-            generatedCollageFile = collageResult.file;
+            collage = collageResult.file;
           }
         }
       }
-      if (generatedCollageFile) finalFilesToShare.push(generatedCollageFile);
-      if (videoFiles.length > 0) finalFilesToShare.push(...videoFiles);
+      const files = [...(collage ? [collage] : []), ...videoFiles];
+      if (files.length > 0) equipGroups.push({ equip, collage, files });
     }
+    const shareGroups = equipGroups.map(g => g.files);
+    const finalFilesToShare = shareGroups.flat();
 
     // Jalankan upload Cloudinary, simpan Supabase, dan sync checklist di background secara non-blocking
     // agar User Gesture browser tidak kedaluwarsa sehingga WhatsApp langsung terbuka dengan media
@@ -313,33 +338,38 @@ export const TabStoring: React.FC = () => {
         console.error("Gagal menyimpan data storing ke database:", dbErr);
       }
 
-      // Kolase Storing -> foto group Preventive Daily untuk tiap group asset yang tersentuh laporan.
-      try {
-        const res = await sendStoringCollageToPreventive({
-          form: { peralatan: storingData.peralatan, acLokasi: storingData.acLokasi, acNomor: storingData.acNomor },
-          penempatan: useMasterDataStore.getState().penempatanData || [],
-          tanggal: storingData.tanggal,
-          jam: storingData.waktuSelesai || storingData.waktuMulai,
-          collage: generatedCollageFile,
-        });
+      // Kolase tiap peralatan -> foto group Preventive Daily untuk group asset yang tersentuh peralatan itu.
+      for (const g of equipGroups) {
+        if (!g.collage) continue;
+        let res: StoringPreventiveResult;
+        try {
+          res = await sendStoringCollageToPreventive({
+            form: { peralatan: [g.equip], acLokasi: storingData.acLokasi, acNomor: storingData.acNomor },
+            penempatan: useMasterDataStore.getState().penempatanData || [],
+            tanggal: storingData.tanggal,
+            jam: storingData.waktuSelesai || storingData.waktuMulai,
+            collage: g.collage,
+          });
+        } catch (err) {
+          console.error(`Gagal mengirim kolase Storing ${g.equip} ke Preventive:`, err);
+          sayPet(`Kolase Storing ${g.equip} gagal dikirim ke Preventive.`, 'error');
+          continue;
+        }
         const noQr = res.plan?.noQr.map((t) => t.group.name) ?? [];
         if (res.skipped) {
           if (res.plan && (res.plan.targets.length > 0 || noQr.length > 0)) {
-            sayPet(`Kolase Storing tidak dikirim ke Preventive: ${res.skipped}${noQr.length > 0 ? ` (${noQr.join(', ')})` : ''}`, 'warning');
+            sayPet(`Kolase Storing ${g.equip} tidak dikirim ke Preventive: ${res.skipped}${noQr.length > 0 ? ` (${noQr.join(', ')})` : ''}`, 'warning');
           }
         } else {
-          const names = (list: { name: string }[]) => list.map((g) => g.name).join(', ');
+          const names = (list: { name: string }[]) => list.map((x) => x.name).join(', ');
           if (res.failed.length > 0) {
-            sayPet(`Foto group Preventive Daily gagal: ${names(res.failed)}. Ulangi dari tab Preventive (tombol Retry).`, 'error');
+            sayPet(`Foto group Preventive Daily (${g.equip}) gagal: ${names(res.failed)}. Ulangi dari tab Preventive (tombol Retry).`, 'error');
           }
           if (res.saved.length > 0) {
-            sayPet(`Kolase Storing tersimpan sebagai foto group Preventive Daily: ${names(res.saved)}.`, 'success');
+            sayPet(`Kolase Storing ${g.equip} tersimpan sebagai foto group Preventive Daily: ${names(res.saved)}.`, 'success');
           }
           if (noQr.length > 0) sayPet(`Dilewati, group belum punya QR code: ${noQr.join(', ')}.`, 'warning');
         }
-      } catch (err) {
-        console.error('Gagal mengirim kolase Storing ke Preventive:', err);
-        sayPet('Kolase Storing gagal dikirim ke Preventive.', 'error');
       }
 
       saveStoringToChecklistSync({
@@ -355,7 +385,7 @@ export const TabStoring: React.FC = () => {
     const message = generateWA_Storing(storingData);
 
     try {
-      await shareReportWithMedia(message, [finalFilesToShare], () => {
+      await shareReportWithMedia(message, shareGroups, () => {
         setIsCopied(true);
         setTimeout(() => setIsCopied(false), 3000);
       }, 'storing');
@@ -595,25 +625,57 @@ export const TabStoring: React.FC = () => {
         </div>
       </div>
 
-      <PhotoUploader 
-        photos={photos}
-        onUpload={handlePhotoUpload}
-        onRemove={removePhoto}
-        onZoom={updatePhotoZoom}
-        onDrop={handlePhotoDrop}
-        onEdit={handlePhotoEdit}
-        listType="general"
-      />
-
-      <LiveCollagePreview 
-        photos={photos} 
-        onCollageChange={(file, _url, annotation) => {
-          setAutoCollageFile(file);
-          setCollageAnnotation(annotation);
-        }} 
-      />
-
-      <StoringPreventivePreview form={preventiveForm} hasPhoto={hasImagePhoto} />
+      <div className="space-y-4" data-testid="storing-lampiran">
+        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <Camera className="w-5 h-5 text-blue-600" /> Lampiran Foto/Video per Peralatan
+        </h2>
+        {storingData.peralatan.length === 0 ? (
+          <p className="p-3 bg-slate-50 text-slate-600 border border-slate-200 rounded-lg text-sm text-center">
+            Centang peralatan dulu; setiap peralatan punya lampiran foto/video sendiri.
+          </p>
+        ) : (
+          storingData.peralatan.map((equip, idx) => {
+            const media = mediaByEquip[equip] ?? EMPTY_MEDIA;
+            return (
+              <div key={equip} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3" data-testid={`storing-lampiran-${equip}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-800">
+                    <span className="inline-flex items-center justify-center w-6 h-6 mr-2 rounded-full bg-blue-600 text-white text-xs">{idx + 1}</span>
+                    {equip}
+                  </h3>
+                  <span className="text-xs text-slate-500">{media.photos.length} foto/video</span>
+                </div>
+                <PhotoUploader
+                  photos={media.photos}
+                  onUpload={(e) => handlePhotoUpload(equip, e)}
+                  onRemove={(i) => removePhoto(equip, i)}
+                  onZoom={(i, delta) => updatePhotoZoom(equip, i, delta)}
+                  onDrop={(e, i) => handlePhotoDrop(equip, e, i)}
+                  onEdit={(i, updated) => handlePhotoEdit(equip, i, updated)}
+                  listType={`storing-${equip}`}
+                  hideHeader={true}
+                />
+                <LiveCollagePreview
+                  photos={media.photos}
+                  onCollageChange={(file, _url, annotation) => {
+                    // Peralatan yang sudah tidak dicentang tidak dihidupkan lagi oleh kolase yang telat selesai.
+                    setMediaByEquip((prev) => (prev[equip] ? { ...prev, [equip]: { ...prev[equip], collage: file, annotation } } : prev));
+                  }}
+                />
+                <StoringPreventivePreview
+                  form={preventiveFormByEquip[equip]}
+                  hasPhoto={hasImagePhotoFor(equip)}
+                />
+              </div>
+            );
+          })
+        )}
+        {storingData.peralatan.length > 1 && (
+          <p className="text-xs text-slate-500">
+            WhatsApp: lampiran peralatan pertama dikirim bersama teks laporan, lampiran peralatan lainnya menyusul di kiriman kedua.
+          </p>
+        )}
+      </div>
 
       <div className="flex flex-col sm:flex-row gap-4 mt-8">
         <button

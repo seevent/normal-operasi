@@ -7,6 +7,7 @@ import { Camera, Check, Copy, Image as ImageIcon, MapPin, Radiation, X } from 'l
 import { countHistory, type LaporanRow } from '../../../lib/utils/unitHistoryMatch';
 import { umurTahun, type PeralatanUnit } from '../../../lib/utils/peralatanUnit';
 import { activeGeneratorAt, formatTanggalPendek, type GeneratorRow } from '../../../lib/utils/generatorUnit';
+import { cloudinaryThumbUrl } from '../../../lib/utils/cloudinaryThumb';
 import { GENERATOR_POSISI } from '../../../lib/utils/generatorMessage';
 import { PhotoLightbox } from '../../shared/PhotoLightbox';
 import { JENIS_STYLE, UnitRiwayat, type RiwayatFilter } from './UnitRiwayat';
@@ -31,6 +32,13 @@ const Row: React.FC<{ k: string; children: React.ReactNode; mono?: boolean }> = 
     <dt className="w-[120px] shrink-0 text-[12px] text-slate-500">{k}</dt>
     <dd className={`text-[13px] font-semibold text-slate-900 break-all min-w-0 ${mono ? 'font-mono' : ''}`}>{children}</dd>
   </div>
+);
+
+/** Foto kecil (ketuk untuk perbesar) di samping nilai baris. */
+const Thumb: React.FC<{ url: string; alt: string; onClick: () => void }> = ({ url, alt, onClick }) => (
+  <button type="button" onClick={onClick} aria-label={`Perbesar ${alt}`} className="shrink-0 -my-1 rounded-lg">
+    <img src={cloudinaryThumbUrl(url, 96)} alt={alt} loading="lazy" className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-slate-100" />
+  </button>
 );
 
 export const UnitDetailSheet: React.FC<Props> = ({ unit, history, sameTitik, generatorRows, riwayatLoading, riwayatError, onClose, onSelectUnit, onOpenData }) => {
@@ -199,6 +207,9 @@ export const UnitDetailSheet: React.FC<Props> = ({ unit, history, sameTitik, gen
                     <button type="button" onClick={copySn} aria-label="Salin S/N" className="w-9 h-9 -my-1.5 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500">
                       {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                     </button>
+                    {unit.fotoSnUrl && (
+                      <Thumb url={unit.fotoSnUrl} alt={`Foto S/N ${unit.sn}`} onClick={() => setFoto({ url: unit.fotoSnUrl, title: `Foto S/N · ${unit.tipe}`, subtitle: `S/N ${unit.sn} · ${unit.lokasiLabel}` })} />
+                    )}
                   </span>
                 ) : (
                   <Empty text="belum diisi" />
@@ -231,9 +242,14 @@ export const UnitDetailSheet: React.FC<Props> = ({ unit, history, sameTitik, gen
                     return (
                       <Row key={p} k={p} mono>
                         {g ? (
-                          <span>
-                            {g.serial_number}
-                            <span className="block font-sans font-normal text-[11px] text-slate-500">sejak {formatTanggalPendek(g.dipasang_pada)}</span>
+                          <span className="flex items-start gap-2">
+                            <span className="min-w-0 flex-1">
+                              {g.serial_number}
+                              <span className="block font-sans font-normal text-[11px] text-slate-500">sejak {formatTanggalPendek(g.dipasang_pada)}</span>
+                            </span>
+                            {g.foto_url && (
+                              <Thumb url={g.foto_url} alt={`Foto generator ${p.toLowerCase()} ${g.serial_number}`} onClick={() => setFoto({ url: g.foto_url, title: `Generator ${p.toLowerCase()} · ${unit.lokasiLabel}`, subtitle: `S/N ${g.serial_number}` })} />
+                            )}
                           </span>
                         ) : (
                           <Empty text="belum tercatat" />
