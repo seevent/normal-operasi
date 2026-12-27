@@ -96,7 +96,6 @@ export const getApplicableMitigasiList = (ctx: ShortcutContext): string[] => {
   const hasPscpLoc = list.some((item) => locationIncludes(item.lokasi1, 'pscp'));
   const hasDataNetworkLoc = list.some((item) => isDataNetworkLocation(item.lokasi1));
   const hasLiftLoc = list.some((item) => locationIncludes(item.lokasi1, 'lift'));
-  const hasNonLiftLoc = list.some((item) => normalize(item.lokasi1) !== '' && !locationIncludes(item.lokasi1, 'lift'));
   const hasServerLoc = list.some((item) => locationIncludes(item.lokasi1, 'server'));
   const hasMonitoringLoc = list.some((item) => locationIncludes(item.lokasi1, 'monitoring'));
 
@@ -129,10 +128,7 @@ export const getApplicableMitigasiList = (ctx: ShortcutContext): string[] => {
     if (hasDataNetworkLoc) {
       addItem('Koordinasi dengan Unit Data Network.');
     }
-    // Hanya disembunyikan bila semua lokasi yang dipilih adalah lift.
-    if (!hasLiftLoc || hasNonLiftLoc) {
-      addItem('Pecahkan Emergency Breakglass jika diperlukan.');
-    }
+    addItem('Pecahkan Emergency Breakglass jika diperlukan.');
     if (hasLiftLoc) {
       addItem('Koordinasi dengan Teknik Mekanik.');
     } else if (!hasServerLoc && !hasMonitoringLoc) {
