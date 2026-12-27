@@ -1,6 +1,7 @@
 # Desain: Foto Storing masuk ke Preventive Daily
 
-Status: **usulan, belum diterapkan.** Screenshot mockup: `assets/2026-12-07-storing-preventive-daily/`.
+Status: **diterapkan 7 Des 2026 (PR #5).** Sejak 27 Des 2026 Storing tidak lagi mengirim foto group; bagian itu digantikan
+[2026-12-27-storing-foto-per-aset-design.md](2026-12-27-storing-foto-per-aset-design.md). Screenshot mockup: `assets/2026-12-07-storing-preventive-daily/`.
 
 ## Revisi v3 (keputusan pengguna, 7 Des 2026) — melengkapi v2
 

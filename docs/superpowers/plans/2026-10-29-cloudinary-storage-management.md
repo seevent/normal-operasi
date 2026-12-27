@@ -1,6 +1,7 @@
 # Manajemen Penyimpanan Laporan: Supabase + Cloudinary (Tab Data › Cloudinary CDN) — Rencana
 
-> **Status:** rencana, belum dikerjakan. Menunggu keputusan pada bagian 7.
+> **Status (diperiksa 27 Des 2026):** sudah ada di aplikasi (Data › Storage, `supabase/migrations/20261029120000_storage_manager.sql`,
+> `netlify/functions/purge-trash.mts`). Isi di bawah adalah rencana awal; kesesuaian tiap langkahnya tidak diperiksa ulang.
 > **Untuk pelaksana:** gunakan superpowers:executing-plans atau superpowers:subagent-driven-development. Langkah memakai kotak centang (`- [ ]`).
 
 **Tujuan:** admin dapat (1) melihat pemakaian Cloudinary dan database, (2) memilih **rentang tanggal** laporan, melihat pratinjau apa saja yang akan hilang, mengunduh arsipnya, lalu (3) menghapus **baris laporan di Supabase bersama foto/video yang menyertainya** di Cloudinary dan Supabase Storage, dengan aman, berjejak, dan bisa dibatalkan selama masa tenggang.
