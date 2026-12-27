@@ -1,7 +1,7 @@
 // src/components/features/unit-form/useUnitMediaForm.ts
 // State dan penyimpanan bagian form edit unit yang dipakai bersama oleh Data › Unit Peralatan dan
-// Data › Penempatan Mesin (modal Edit Unit): foto unit, foto label S/N (X-Ray), serta S/N dan foto
-// generator per posisi (X-Ray). Tampilan ada di UnitMediaFields.tsx.
+// Data › Penempatan Mesin (modal Edit Unit): foto unit, foto label S/N (X-Ray), serta S/N, S/N tabung,
+// dan foto generator per posisi (X-Ray). Tampilan ada di UnitMediaFields.tsx.
 //
 // Generator: baris yang sedang terpasang dikoreksi lewat rpc koreksi_generator, posisi yang belum
 // tercatat diisi lewat rpc isi_generator_awal. Penggantian generator tetap lewat Perbaikan / Kegiatan.
@@ -44,8 +44,8 @@ const saveGeneratorActions = async (unitId: string, actions: GeneratorAction<Fil
     let fotoUrl = a.kind === 'koreksi' ? a.fotoUrl : '';
     if (a.file) fotoUrl = await uploadOrThrow(a.file, 'Generator', `Foto generator ${a.posisi.toLowerCase()}`);
     const { error } = a.kind === 'koreksi'
-      ? await supabase.rpc('koreksi_generator', { p_id: a.id, p_sn: a.sn, p_foto_url: fotoUrl })
-      : await supabase.rpc('isi_generator_awal', { p_unit: unitId, p_posisi: a.posisi, p_sn: a.sn, p_foto_url: fotoUrl, p_sn_tabung: null });
+      ? await supabase.rpc('koreksi_generator', { p_id: a.id, p_sn: a.sn, p_foto_url: fotoUrl, p_sn_tabung: a.snTabung })
+      : await supabase.rpc('isi_generator_awal', { p_unit: unitId, p_posisi: a.posisi, p_sn: a.sn, p_foto_url: fotoUrl, p_sn_tabung: a.snTabung || null });
     if (error) throw new Error(`${a.posisi}: ${error.message}`);
   }
 };
@@ -85,6 +85,8 @@ export const useUnitMediaForm = (): UnitMediaForm => {
   const [fotoSnUrl, setFotoSnUrl] = useState('');
   const [fotoSnFile, setFotoSnFile] = useState<File | null>(null);
   const [genDrafts, setGenDrafts] = useState<GeneratorDrafts<File>>(() => initialGeneratorDrafts<File>([], null));
+  // S/N generator wajib: tanpa data generator yang termuat, form akan salah menganggap semuanya belum diisi.
+  const [generatorsReady, setGeneratorsReady] = useState(false);
   const [lightbox, setLightbox] = useState<{ url: string; title: string } | null>(null);
   const fotoPreview = useObjectUrl(fotoFile);
   const fotoSnPreview = useObjectUrl(fotoSnFile);
@@ -113,10 +115,14 @@ export const useUnitMediaForm = (): UnitMediaForm => {
       setFotoSnFile(null);
       setFotoSnUrl(unit?.foto_sn_url || '');
       setGenDrafts(initialGeneratorDrafts<File>(generatorRows, unit?.id || null));
+      setGeneratorsReady(useGeneratorStore.getState().loaded);
       setLightbox(null);
     },
-    planGenerators: (isXRay, unitId, generatorRows) =>
-      isXRay && unitId ? planGeneratorEdits(generatorRows, unitId, genDrafts) : { actions: [], error: null },
+    planGenerators: (isXRay, unitId, generatorRows) => {
+      if (!isXRay || !unitId) return { actions: [], error: null };
+      if (!generatorsReady) return { actions: [], error: 'Data generator belum termuat saat form dibuka. Tutup form ini, tunggu sebentar, lalu buka lagi.' };
+      return planGeneratorEdits(generatorRows, unitId, genDrafts);
+    },
     applyPhotos: async (payload, isXRay) => {
       payload.foto_url = fotoFile ? await uploadOrThrow(fotoFile, 'Unit', 'Foto unit') : fotoUrl || null;
       // Unit non X-Ray tidak menyentuh kolom foto_sn_url (field tidak tampil).
