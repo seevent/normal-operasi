@@ -1,15 +1,15 @@
-// src/lib/utils/storingPreventiveGroups.ts
-// Laporan Storing -> foto group Preventive Daily. Kolase Storing disimpan sebagai foto group untuk setiap group asset
-// yang tersentuh laporan; foto group menjadikan setiap anggota group "Tersimpan" (lihat deriveAssetStatus).
+// src/lib/utils/storingPreventiveAssets.ts
+// Laporan Storing -> aset Preventive Daily yang menerima foto peralatan itu. Satu foto X-Ray PSCP D masuk ke semua X-Ray PSCP D,
+// foto WTMD ke semua WTMD, dan seterusnya (spec 2026-12-27-storing-foto-per-aset-design.md).
 //
-// Group tujuan TIDAK ditulis tangan per lokasi: peralatan + lokasi (+ nomor) form Storing dicocokkan ke aset Preventive
-// dengan pencocok Kalibrasi (matchKalibrasiToPreventive), lalu diambil group_id aset-aset itu. Group asset OPTIMA tidak
-// selalu sama dengan tempat (HBSCP terbagi dua group, T2 CUSTOM berisi Arrival F, Belt 15/16, dan Red Lane).
-// Modul murni agar bisa diuji langsung.
+// Aset tujuan TIDAK ditulis tangan per lokasi: peralatan + lokasi (+ nomor) form Storing dicocokkan ke aset Preventive
+// dengan pencocok Kalibrasi (matchKalibrasiToPreventive). Modul murni agar bisa diuji langsung.
 
-import { matchKalibrasiToPreventive } from './kalibrasiPreventiveMatch.ts';
-import type { KalibrasiEntryLike, MatchableAsset, PenempatanLike, UnmatchedItem } from './kalibrasiPreventiveMatch.ts';
+import { matchKalibrasiToPreventive, parseAssetPlace } from './kalibrasiPreventiveMatch.ts';
+import type { KalibrasiEntryLike, PenempatanLike, UnmatchedItem } from './kalibrasiPreventiveMatch.ts';
 import { periodKey, WIB_OFFSET_HOURS } from './preventivePeriod.ts';
+import { countedAssetsForPeriod, isInWarehouse } from './preventiveGrouping.ts';
+import type { PreventiveAsset } from './preventiveGrouping.ts';
 import type { PreventiveGroup } from './preventiveGroups.ts';
 
 export interface StoringFormLike {
@@ -50,7 +50,7 @@ export const storingToEntries = (form: StoringFormLike): KalibrasiEntryLike[] =>
   const peralatan = form.peralatan ?? [];
   const lokasi = form.acLokasi ?? [];
   if (peralatan.length === 0 || lokasi.length === 0) return [];
-  // Access Control: nomor Avio/BL/Rampout tidak memengaruhi group (semua pintu satu terminal ada di group yang sama).
+  // Access Control: nomor pintu sengaja diabaikan. Ketetapan pengguna: foto Rampout D masuk ke semua pintu Rampout D, dst.
   if (peralatan.includes('Access Control')) return [{ peralatan, acLokasi: lokasi }];
   const entries: KalibrasiEntryLike[] = [];
   for (const loc of lokasi) {
@@ -61,67 +61,48 @@ export const storingToEntries = (form: StoringFormLike): KalibrasiEntryLike[] =>
   return entries;
 };
 
-export interface GroupableAsset extends MatchableAsset {
-  groupId?: string | null;
-}
-
-export interface StoringGroupTarget<A extends GroupableAsset = GroupableAsset> {
-  group: PreventiveGroup;
-  /** Aset group ini yang cocok dengan isian Storing. */
-  matched: A[];
-  /** Seluruh anggota group (yang ikut "Tersimpan" lewat foto group). */
-  members: number;
-}
-
-export interface StoringGroupPlan<A extends GroupableAsset = GroupableAsset> {
-  /** Group yang akan menerima kolase sebagai foto group. */
-  targets: StoringGroupTarget<A>[];
-  /** Group yang tersentuh tetapi belum punya QR code: server menolak foto group-nya. */
-  noQr: StoringGroupTarget<A>[];
-  /** Aset yang cocok tetapi tidak masuk group mana pun (kolase tidak tercatat untuk aset ini). */
-  ungrouped: A[];
+export interface StoringAssetPlan<A extends PreventiveAsset = PreventiveAsset> {
+  /** Aset yang menerima foto, berurutan menurut nama. */
+  assets: A[];
+  /** Aset gudang di tempat yang dicentang, bila tempat itu tidak punya aset lain yang cocok (mis. Lift Difable E). */
+  warehouse: A[];
   /** Peralatan/lokasi form yang tidak punya aset Preventive (mis. ATRS, Belt 11-14). */
   unmatched: UnmatchedItem[];
 }
 
-/**
- * Rencana kiriman kolase Storing: group tujuan dalam urutan sort_order lalu nama.
- * `assets` sebaiknya aset yang terjadwal Daily dan tidak di gudang (countedAssetsForPeriod).
- */
-export const planStoringGroups = <A extends GroupableAsset>(
+const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+const byName = (x: PreventiveAsset, y: PreventiveAsset): number => collator.compare(x.name, y.name);
+
+/** Aset Preventive Daily tujuan foto Storing. `assets` = seluruh daftar; yang nonaktif, tidak terjadwal, atau di gudang disaring di sini. */
+export const planStoringAssets = <A extends PreventiveAsset>(
   form: StoringFormLike,
   assets: readonly A[],
-  groups: readonly PreventiveGroup[],
   penempatan: readonly PenempatanLike[] = [],
-): StoringGroupPlan<A> => {
-  const { assets: matched, unmatched } = matchKalibrasiToPreventive(storingToEntries(form), assets, penempatan);
-  const byId = new Map(groups.map((g) => [g.id, g]));
-  const touched = new Map<string, A[]>();
-  const ungrouped: A[] = [];
-  for (const asset of matched) {
-    const group = asset.groupId ? byId.get(asset.groupId) : undefined;
-    if (!group) {
-      ungrouped.push(asset);
-      continue;
-    }
-    const list = touched.get(group.id);
-    if (list) list.push(asset);
-    else touched.set(group.id, [asset]);
-  }
-  const ordered = [...touched.keys()]
-    .map((id) => byId.get(id) as PreventiveGroup)
-    .sort((x, y) => x.sortOrder - y.sortOrder || x.name.localeCompare(y.name, 'id', { numeric: true }));
-  const all = ordered.map((group) => ({
-    group,
-    matched: touched.get(group.id) as A[],
-    members: assets.filter((a) => a.groupId === group.id).length,
-  }));
+): StoringAssetPlan<A> => {
+  const entries = storingToEntries(form);
+  const counted = countedAssetsForPeriod([...assets], 'DAILY') as A[];
+  const { assets: matched, unmatched } = matchKalibrasiToPreventive(entries, counted, penempatan);
+  const filled = new Set(matched.map((a) => `${a.assetType}|${parseAssetPlace(a).place}`));
+  const stored = matchKalibrasiToPreventive(entries, assets.filter(isInWarehouse), penempatan).assets;
   return {
-    targets: all.filter((t) => !!t.group.qrPublicId),
-    noQr: all.filter((t) => !t.group.qrPublicId),
-    ungrouped,
+    assets: [...matched].sort(byName),
+    warehouse: stored.filter((a) => !filled.has(`${a.assetType}|${parseAssetPlace(a).place}`)).sort(byName),
     unmatched,
   };
+};
+
+/** Group yang tempat-tempatnya cukup difoto dalam satu foto kumpulan (ketetapan pengguna). */
+const BREAKDOWN_LIFT = /\bBREAKDOWN\s*&\s*LIFT\b/i;
+
+/**
+ * Lokasi form Access Control yang asetnya anggota group Breakdown & Lift (urutan `locations`). Dibaca dari keanggotaan group,
+ * bukan daftar tetap: aset yang aktif lagi ikut sendiri, aset yang masuk gudang tidak ikut.
+ */
+export const breakdownLiftLocations = (locations: readonly string[], assets: readonly PreventiveAsset[], groups: readonly PreventiveGroup[]): string[] => {
+  const group = groups.find((g) => BREAKDOWN_LIFT.test(g.name));
+  if (!group) return [];
+  const members = assets.filter((a) => a.groupId === group.id);
+  return locations.filter((loc) => planStoringAssets({ peralatan: ['Access Control'], acLokasi: [loc], acNomor: {} }, members).assets.length > 0);
 };
 
 /** Toleransi jam perangkat yang sedikit lebih cepat dari jam server. */
