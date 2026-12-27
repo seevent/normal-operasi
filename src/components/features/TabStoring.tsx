@@ -17,6 +17,7 @@ import { saveOperationalLog, resolveLogShift, getOperationalShiftAndDate } from 
 import { formatLokasi, normalizeLokasi } from '../../lib/utils/lokasiFormat';
 import { validateStoring } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { futureRangeMessage, futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 import { StoringPreventivePreview } from './storing/StoringPreventivePreview';
 import { usePreventiveStore } from '../../store/usePreventiveStore';
@@ -112,19 +113,12 @@ export const TabStoring: React.FC = () => {
   // === Handlers ===
   const handleStoringChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (storingData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Mulai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
-        return;
-      }
-    }
-    if (name === 'waktuSelesai' && value) {
-      if (storingData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai' || name === 'waktuSelesai') {
+      const futureMessage = name === 'waktuMulai'
+        ? futureTimeMessage('Pukul Mulai', storingData.tanggal, value)
+        : futureTimeMessage('Pukul Selesai', storingData.tanggal, value, storingData.waktuMulai);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
@@ -136,21 +130,17 @@ export const TabStoring: React.FC = () => {
       );
     }
     if (name === 'tanggal' && value) {
-      let resetWaktuMulai = false;
-      let resetWaktuSelesai = false;
-      if (value === todayStr) {
-        if (storingData.waktuMulai && storingData.waktuMulai > currentTimeStr) resetWaktuMulai = true;
-        if (storingData.waktuSelesai && storingData.waktuSelesai > currentTimeStr) resetWaktuSelesai = true;
-        if (resetWaktuMulai || resetWaktuSelesai) {
-          alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
-          setStoringData(prev => ({
-            ...prev,
-            tanggal: value,
-            ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
-            ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
-          }));
-          return;
-        }
+      const resetWaktuMulai = isFutureTime(value, storingData.waktuMulai);
+      const resetWaktuSelesai = isFutureTime(value, storingData.waktuSelesai, storingData.waktuMulai);
+      if (resetWaktuMulai || resetWaktuSelesai) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
+        setStoringData(prev => ({
+          ...prev,
+          tanggal: value,
+          ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
+          ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
+        }));
+        return;
       }
     }
     setStoringData(prev => ({ ...prev, [name]: value }));
@@ -279,11 +269,9 @@ export const TabStoring: React.FC = () => {
       setIsSubmitting(false);
     };
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    if (storingData.tanggal === todayStr && storingData.waktuSelesai && storingData.waktuSelesai > currentTimeStr) {
-      alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    const futureMessage = futureRangeMessage(storingData.tanggal, storingData.waktuMulai, storingData.waktuSelesai);
+    if (futureMessage) {
+      alert(futureMessage);
       unlock();
       return;
     }

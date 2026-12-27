@@ -3,6 +3,7 @@ import { Cpu, FileText, MapPin, User, Clock, Calendar, AlertCircle, Share2, Chec
 import { useAppStore } from '../../store/useAppStore';
 import { validatePerbaikan } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { futureRangeMessage, futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 import { PhotoUploader } from '../shared/PhotoUploader';
 import { getLokasi2Options, getGeneralLokasiOptions } from '../../lib/utils/locationRules';
@@ -156,19 +157,12 @@ export const TabPerbaikan: React.FC = () => {
   // === Handlers ===
   const handleRepairChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (formData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Mulai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
-        return;
-      }
-    }
-    if (name === 'waktuSelesai' && value) {
-      if (formData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai' || name === 'waktuSelesai') {
+      const futureMessage = name === 'waktuMulai'
+        ? futureTimeMessage('Pukul Mulai', formData.tanggal, value)
+        : futureTimeMessage('Pukul Selesai', formData.tanggal, value, formData.waktuMulai);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
@@ -180,22 +174,18 @@ export const TabPerbaikan: React.FC = () => {
       );
     }
     if (name === 'tanggal' && value) {
-      let resetWaktuMulai = false;
-      let resetWaktuSelesai = false;
-      if (value === todayStr) {
-        if (formData.waktuMulai && formData.waktuMulai > currentTimeStr) resetWaktuMulai = true;
-        if (formData.waktuSelesai && formData.waktuSelesai > currentTimeStr) resetWaktuSelesai = true;
-        if (resetWaktuMulai || resetWaktuSelesai) {
-          alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
-          setFormData(prev => ({
-            ...prev,
-            tanggal: value,
-            ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
-            ...(resetWaktuSelesai ? { waktuSelesai: '' } : {}),
-            lamaPengerjaan: ''
-          }));
-          return;
-        }
+      const resetWaktuMulai = isFutureTime(value, formData.waktuMulai);
+      const resetWaktuSelesai = isFutureTime(value, formData.waktuSelesai, formData.waktuMulai);
+      if (resetWaktuMulai || resetWaktuSelesai) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
+        setFormData(prev => ({
+          ...prev,
+          tanggal: value,
+          ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
+          ...(resetWaktuSelesai ? { waktuSelesai: '' } : {}),
+          lamaPengerjaan: ''
+        }));
+        return;
       }
     }
     const newFormData = { ...formData, [name]: value };
@@ -440,6 +430,12 @@ export const TabPerbaikan: React.FC = () => {
     }
 
     if (reportTimeRangeError(formData.waktuMulai, formData.waktuSelesai, 'pukul')) {
+      return;
+    }
+
+    const futureMessage = futureRangeMessage(formData.tanggal, formData.waktuMulai, formData.waktuSelesai);
+    if (futureMessage) {
+      alert(futureMessage);
       return;
     }
 

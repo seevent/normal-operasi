@@ -17,6 +17,7 @@ import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { isXRayTipe } from '../../lib/utils/generatorUnit';
 import { validateKegiatan } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { futureRangeMessage, futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { GantiGeneratorSection } from '../shared/GantiGeneratorSection';
 import { useGantiGenerator, persistGantiGenerator } from '../../lib/hooks/useGantiGenerator';
 import { reportGeneratorErrors } from '../../lib/utils/generatorFormReport';
@@ -99,19 +100,12 @@ export const TabKegiatan: React.FC = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (kegiatanData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Mulai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
-        return;
-      }
-    }
-    if (name === 'waktuSelesai' && value) {
-      if (kegiatanData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai' || name === 'waktuSelesai') {
+      const futureMessage = name === 'waktuMulai'
+        ? futureTimeMessage('Pukul Mulai', kegiatanData.tanggal, value)
+        : futureTimeMessage('Pukul Selesai', kegiatanData.tanggal, value, kegiatanData.waktuMulai);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
@@ -123,21 +117,17 @@ export const TabKegiatan: React.FC = () => {
       );
     }
     if (name === 'tanggal' && value) {
-      let resetWaktuMulai = false;
-      let resetWaktuSelesai = false;
-      if (value === todayStr) {
-        if (kegiatanData.waktuMulai && kegiatanData.waktuMulai > currentTimeStr) resetWaktuMulai = true;
-        if (kegiatanData.waktuSelesai && kegiatanData.waktuSelesai > currentTimeStr) resetWaktuSelesai = true;
-        if (resetWaktuMulai || resetWaktuSelesai) {
-          alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
-          setKegiatanData(prev => ({
-            ...prev,
-            tanggal: value,
-            ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
-            ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
-          }));
-          return;
-        }
+      const resetWaktuMulai = isFutureTime(value, kegiatanData.waktuMulai);
+      const resetWaktuSelesai = isFutureTime(value, kegiatanData.waktuSelesai, kegiatanData.waktuMulai);
+      if (resetWaktuMulai || resetWaktuSelesai) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
+        setKegiatanData(prev => ({
+          ...prev,
+          tanggal: value,
+          ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
+          ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
+        }));
+        return;
       }
     }
     setKegiatanData(prev => ({ ...prev, [name]: value }));
@@ -216,6 +206,12 @@ export const TabKegiatan: React.FC = () => {
     }
 
     if (reportTimeRangeError(kegiatanData.waktuMulai, kegiatanData.waktuSelesai, 'pukul')) {
+      return;
+    }
+
+    const futureMessage = futureRangeMessage(kegiatanData.tanggal, kegiatanData.waktuMulai, kegiatanData.waktuSelesai);
+    if (futureMessage) {
+      alert(futureMessage);
       return;
     }
 

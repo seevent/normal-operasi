@@ -14,6 +14,7 @@ import { fetchOnDutyPersonnelAt } from '../../lib/services/operationalReportServ
 import { BADocumentPrint } from './ba-serah-terima/BADocumentPrint';
 import { validateBASerahTerima } from '../../lib/utils/formValidation';
 import { reportMissingFields } from '../../lib/utils/missingFields';
+import { futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 
 export interface BarangItem {
@@ -130,19 +131,16 @@ export const TabBASerahTerima: React.FC = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktu' && value) {
-      if (baData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktu') {
+      const futureMessage = futureTimeMessage('Pukul', baData.tanggal, value);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
     if (name === 'tanggal' && value) {
-      if (value === todayStr && baData.waktu && baData.waktu > currentTimeStr) {
-        alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
+      if (isFutureTime(value, baData.waktu)) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
         setBaData(prev => ({ ...prev, tanggal: value, waktu: '' }));
         return;
       }

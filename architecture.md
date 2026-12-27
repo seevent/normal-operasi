@@ -115,6 +115,7 @@ Berkas `*.server.ts` menerima `fetch` dan `env` dari luar agar bisa diuji tanpa 
 * **Jam dinas**: PS 08.00–20.00, M 20.00–08.00 WIB.
 * **Tanggal dan shift awal formulir**: 00.00–09.59 = kemarin, M; 10.00–21.59 = hari ini, PS; 22.00–23.59 = hari ini, M.
 * **Shift tempat log ditampilkan** (`shiftAssignment.ts`): mengikuti pukul mulai. Bila selesai lebih dari 7 jam setelah akhir shift itu, log masuk shift berikutnya.
+* **Pukul tidak boleh melebihi waktu saat ini** (`timeRange.ts`): yang dibandingkan adalah tanggal + pukul, keduanya waktu lokal (jangan `toISOString()`, itu UTC). Mulai ≥ 20.00 dengan selesai < 08.00 berarti selesai pada hari berikutnya.
 * **Simpan ganda**: log identik dalam 10 detik diabaikan.
 * **Kelaikan**: data Checklist dan hasil edit manual disimpan di tabel berbeda; edit manual menang. Lihat [database.md](database.md#33-laporan).
 
