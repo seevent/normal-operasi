@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { MapPin, Cpu, Hash, Trash2, Plus, Loader2, AlertCircle, LayoutGrid, Database, Layers, Edit2, Save, X, Search, Radiation, ShieldCheck } from 'lucide-react';
@@ -6,6 +6,7 @@ import { AssetMasterLokasi } from './AssetMasterLokasi';
 import { AssetMasterPeralatan } from './AssetMasterPeralatan';
 import { UnitPeralatanManager } from './UnitPeralatanManager';
 import { getErrorMessage } from '../../lib/utils/errorUtils';
+import { findKodeSumberOwner, isUniqueViolation, kodeSumberDobelMessage, normalizeKodeSumber, unitLabel } from '../../lib/utils/kodeSumber';
 import { matchesAssetSearch } from '../../lib/utils/assetSearch';
 import { useGeneratorStore } from '../../store/useGeneratorStore';
 import { useAppStore } from '../../store/useAppStore';
@@ -68,11 +69,18 @@ export const AssetManager: React.FC = () => {
   const [editUnitCustomMilik, setEditUnitCustomMilik] = useState<string>('');
   const [editUnitStatus, setEditUnitStatus] = useState<string>('operasi');
   const [editUnitNoSertifikasi, setEditUnitNoSertifikasi] = useState<string>('');
+  const [editUnitKodeSumber, setEditUnitKodeSumber] = useState<string>('');
   const [editUnitTahunInstalasi, setEditUnitTahunInstalasi] = useState<string>('');
   const [editUnitAmpere, setEditUnitAmpere] = useState<string>('');
   const [editUnitCatatan, setEditUnitCatatan] = useState<string>('');
   const [savingUnit, setSavingUnit] = useState<boolean>(false);
   const [editUnitError, setEditUnitError] = useState<string>('');
+  const editUnitErrorRef = useRef<HTMLDivElement>(null);
+  /** Pesan galat ada di atas modal, tombol Simpan di bawah: gulirkan agar alasannya terlihat. */
+  const failEditUnit = (message: string) => {
+    setEditUnitError(message);
+    requestAnimationFrame(() => editUnitErrorRef.current?.scrollIntoView({ block: 'center' }));
+  };
   // Foto unit, foto S/N (X-Ray), dan generator (X-Ray): sama dengan form Data › Unit Peralatan.
   const [editUnitIsXRay, setEditUnitIsXRay] = useState<boolean>(false);
   const unitMedia = useUnitMediaForm();
@@ -99,7 +107,7 @@ export const AssetManager: React.FC = () => {
         supabase.from('lokasi').select('id, nama').order('nama'),
         supabase.from('jenis_peralatan').select('id, nama').order('nama'),
         supabase.from('tipe_peralatan').select('id, id_jenis, nama, varian').order('nama'),
-        supabase.from('unit_peralatan').select('id, id_tipe, serial_number, milik, status').order('serial_number'),
+        supabase.from('unit_peralatan').select('id, id_tipe, serial_number, milik, status, kode_sumber').order('serial_number'),
         supabase.from('penempatan_peralatan').select(`
           id,
           is_active,
@@ -303,6 +311,7 @@ export const AssetManager: React.FC = () => {
     }
     setEditUnitStatus(unit.status || 'operasi');
     setEditUnitNoSertifikasi(unit.no_sertifikasi || '');
+    setEditUnitKodeSumber(unit.kode_sumber || '');
     setEditUnitTahunInstalasi(unit.tahun_instalasi ? String(unit.tahun_instalasi) : '');
     setEditUnitAmpere(unit.ampere || '');
     setEditUnitCatatan(unit.catatan || '');
@@ -311,10 +320,17 @@ export const AssetManager: React.FC = () => {
 
   const handleSaveEditUnit = async () => {
     if (!editingUnit) return;
+    // Kode sumber Bapeten hanya untuk X-Ray; tidak wajib; 1 kode = 1 unit (sama dengan form Unit Peralatan).
+    const kodeSumber = editUnitIsXRay ? normalizeKodeSumber(editUnitKodeSumber) : null;
+    const owner = findKodeSumberOwner(unitsData, kodeSumber, editingUnit.id);
+    if (kodeSumber && owner) {
+      failEditUnit(kodeSumberDobelMessage(kodeSumber, unitLabel(owner, allAssets)));
+      return;
+    }
     // Isian generator dicek dulu sebelum apa pun disimpan.
     const genPlan = unitMedia.planGenerators(editUnitIsXRay, editingUnit.id, generatorRows);
     if (genPlan.error) {
-      setEditUnitError(genPlan.error);
+      failEditUnit(genPlan.error);
       return;
     }
     setSavingUnit(true);
@@ -333,6 +349,8 @@ export const AssetManager: React.FC = () => {
         ampere: editUnitAmpere.trim() || null,
         catatan: editUnitCatatan.trim() || null
       };
+      // Unit non X-Ray tidak menyentuh kolom kode_sumber (field tidak tampil).
+      if (editUnitIsXRay) payload.kode_sumber = kodeSumber;
       await unitMedia.applyPhotos(payload, editUnitIsXRay);
 
       const { error: unitErr } = await supabase
@@ -356,7 +374,11 @@ export const AssetManager: React.FC = () => {
       initializeSupabaseData();
     } catch (err) {
       console.error('Gagal mengupdate data unit', err);
-      setEditUnitError(getErrorMessage(err, 'Gagal menyimpan perubahan unit.'));
+      failEditUnit(
+        isUniqueViolation(err) && kodeSumber
+          ? kodeSumberDobelMessage(kodeSumber, 'lain (data terbaru di server)')
+          : getErrorMessage(err, 'Gagal menyimpan perubahan unit.')
+      );
     } finally {
       setSavingUnit(false);
     }
@@ -790,7 +812,7 @@ export const AssetManager: React.FC = () => {
             </div>
 
             {editUnitError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
+              <div ref={editUnitErrorRef} role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" /> {editUnitError}
               </div>
             )}
@@ -860,6 +882,23 @@ export const AssetManager: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {editUnitIsXRay && (
+                <div>
+                  <label htmlFor="edit-unit-kode-sumber" className="text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Kode Sumber (Bapeten) <span className="text-slate-400 font-normal">(Opsional)</span>
+                  </label>
+                  <input
+                    id="edit-unit-kode-sumber"
+                    type="text"
+                    value={editUnitKodeSumber}
+                    onChange={(e) => setEditUnitKodeSumber(e.target.value)}
+                    placeholder="Boleh kosong"
+                    className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">1 kode sumber untuk 1 unit. Berbeda dari No. Sertifikasi.</p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

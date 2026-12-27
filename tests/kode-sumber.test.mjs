@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeKodeSumber, findKodeSumberOwner, unitLabel, isUniqueViolation, kodeSumberDobelMessage } from '../src/lib/utils/kodeSumber.ts';
@@ -25,4 +26,16 @@ test('isUniqueViolation & pesan', () => {
   assert.equal(isUniqueViolation({ code: '23505' }), true);
   assert.equal(isUniqueViolation(new Error('x')), false);
   assert.match(kodeSumberDobelMessage('KS-1', 'PSCP E 2'), /sudah dipakai unit PSCP E 2/);
+});
+
+test('Kode Sumber bisa diedit di Unit Peralatan dan di modal Edit Unit Penempatan Mesin, hanya untuk X-Ray', () => {
+  for (const [file, flag] of [['UnitPeralatanManager.tsx', 'isFormXRay'], ['AssetManager.tsx', 'editUnitIsXRay']]) {
+    const src = readFileSync(new URL(`../src/components/features/${file}`, import.meta.url), 'utf8');
+    assert.match(src, new RegExp(`${flag} \\? normalizeKodeSumber\\(`), file);
+    assert.match(src, /findKodeSumberOwner\(/, file);
+    assert.match(src, new RegExp(`if \\(${flag}\\) payload\\.kode_sumber = kodeSumber;`), file);
+    assert.match(src, /isUniqueViolation\(err\) && kodeSumber/, file);
+  }
+  const asset = readFileSync(new URL('../src/components/features/AssetManager.tsx', import.meta.url), 'utf8');
+  assert.match(asset, /from\('unit_peralatan'\)\.select\('[^']*kode_sumber[^']*'\)/);
 });
