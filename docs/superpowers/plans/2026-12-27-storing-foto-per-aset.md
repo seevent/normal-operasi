@@ -31,8 +31,8 @@
 
 **Produces:** `planStoringAssets(form, assets: PreventiveAsset[], penempatan?) → { assets; warehouse; unmatched }`, `breakdownLiftLocations(locations, assets, groups) → string[]`, `storingDailyKey`, `expandStoringNomor`, `storingToEntries` (tetap).
 
-- [ ] Tes: jumlah PSCP D 5/3/5/2/1; Rampout D nomor 2 → 3 pintu; Aviobridge F + BL F → 14; HBSCP 1.1-1.6 → 6; Belt 15-16 → 2; ATRS → 0; empat keadaan Lift Difable E (11/11/11/12) + `warehouse`; tombol pilih semua 11 lalu 12.
-- [ ] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
+- [x] Tes: jumlah PSCP D 5/3/5/2/1; Rampout D nomor 2 → 3 pintu; Aviobridge F + BL F → 14; HBSCP 1.1-1.6 → 6; Belt 15-16 → 2; ATRS → 0; empat keadaan Lift Difable E (11/11/11/12) + `warehouse`; tombol pilih semua 11 lalu 12.
+- [x] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
 
 ### Task 2: Server menyalin foto
 
@@ -40,19 +40,19 @@
 
 **Produces:** `copyPhotoToAssets({ period, expectedKey, sourceUrl, equipmentNumbers }, deps) → Promise<CopyResult>`; server function `copyPreventivePhotoFn`; `CopyResult = { periodKey, results: CopyItem[] }`, `CopyItem = { equipmentNumber } & ({ status:'saved', photoIndex, version, secureUrl } | { status:'skipped' } | { status:'failed', error })`.
 
-- [ ] Tes: tersimpan per aset dengan tanda tangan benar; sudah berfoto → `skipped`; satu gagal; gudang/nonaktif/tak terjadwal → `failed`; URL asing/lama → `bad_request` tanpa unggah; periode berganti → `period_changed`; >6 atau duplikat ditolak; rahasia tidak bocor.
-- [ ] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
+- [x] Tes: tersimpan per aset dengan tanda tangan benar; sudah berfoto → `skipped`; satu gagal; gudang/nonaktif/tak terjadwal → `failed`; URL asing/lama → `bad_request` tanpa unggah; periode berganti → `period_changed`; >6 atau duplikat ditolak; rahasia tidak bocor.
+- [x] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
 
 ### Task 3: Klien dan store
 
 **Files:** Create `src/lib/utils/storingPreventiveCopy.ts` (`copyInChunks(assets, copy, { size, concurrency }) `, sekali ulang untuk yang gagal; `storingCopyMessage`); modify `usePreventiveStore.ts` (`copyFromUrl(period, assets, sourceUrl, file, copy?)`), `storingPreventiveSync.ts` (`sendStoringPhotoToPreventive`); test `tests/storing-preventive-copy.test.mjs`.
 
-- [ ] Tes: 23 aset → 4 permintaan ≤ 6; yang gagal diulang sekali; permintaan yang melempar galat menandai hanya potongannya; pesan ringkas satu per peralatan.
-- [ ] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
+- [x] Tes: 23 aset → 4 permintaan ≤ 6; yang gagal diulang sekali; permintaan yang melempar galat menandai hanya potongannya; pesan ringkas satu per peralatan.
+- [x] Jalankan, pastikan gagal; implementasi; pastikan lulus; commit.
 
 ### Task 4: Form Storing
 
 **Files:** Modify `TabStoring.tsx`, `storing/StoringPreventivePreview.tsx`; test `tests/storing-photos.test.mjs`.
 
-- [ ] Tombol "Pilih semua Breakdown & Lift (n)"; pratinjau per aset; kolase diunggah lebih dulu dari video dan langsung disalin.
-- [ ] QA di browser (430 px) terhadap dua gambar rancangan; `node --test`, `tsc`, `eslint`, `npm run build`; commit; push; draft PR.
+- [x] Tombol "Pilih semua Breakdown & Lift (n)"; pratinjau per aset; kolase diunggah lebih dulu dari video dan langsung disalin.
+- [x] QA di browser (430 px) terhadap dua gambar rancangan; `node --test`, `tsc`, `eslint`, `npm run build`; commit; push; draft PR.

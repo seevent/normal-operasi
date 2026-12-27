@@ -103,10 +103,15 @@ export const normalizePlace = (text: string | null | undefined): string =>
 
 const normalizeNumber = (text: string | null | undefined): string => String(text ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 
+/** Nama aset tanpa jenisnya, untuk daftar ringkas: "X-Ray Kabin PSCP D No.1" -> "PSCP D No.1". */
+export const assetPlaceLabel = (asset: Pick<MatchableAsset, 'name' | 'assetType'>): string => {
+  const prefix = NAME_PREFIX[asset.assetType];
+  return (prefix ? asset.name.replace(prefix, '') : asset.name).trim();
+};
+
 /** Tempat dan nomor dari nama aset PRIMA. nomor null = nama aset tidak memuat nomor. */
 export const parseAssetPlace = (asset: Pick<MatchableAsset, 'name' | 'assetType'>): { place: string; number: string | null } => {
-  const prefix = NAME_PREFIX[asset.assetType];
-  const rest = (prefix ? asset.name.replace(prefix, '') : asset.name).trim();
+  const rest = assetPlaceLabel(asset);
   const patterns =
     asset.assetType === 'ACCESS CONTROL SYSTEM'
       ? // "Avio D1", "BL E7", "Rampout F2", "Arrival F6". "Breakdown E1" dan "Lift Difable D" adalah nama tempat utuh.

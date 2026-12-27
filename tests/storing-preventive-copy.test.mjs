@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { combineStoringMessages, copyInChunks, isCloudinaryImageUrl, storingCopyMessage } from '../src/lib/utils/storingPreventiveCopy.ts';
+
+const nums = (n) => Array.from({ length: n }, (_, i) => `ESE0110000${String(10000 + i)}`);
+const saved = (equipmentNumber) => ({ equipmentNumber, status: 'saved', photoIndex: 1, version: 1, secureUrl: 'https://x' });
+const failed = (equipmentNumber) => ({ equipmentNumber, status: 'failed', error: 'x' });
+
+test('23 aset (PSCP Umrah) menjadi 4 permintaan, masing-masing paling banyak 6', async () => {
+  const sizes = [];
+  const r = await copyInChunks(nums(23), async (list) => { sizes.push(list.length); return list.map(saved); });
+  assert.deepEqual(sizes, [6, 6, 6, 5]);
+  assert.deepEqual(r.map((x) => x.equipmentNumber), nums(23));
+});
+
+test('hanya yang gagal diulang, dan hanya sekali', async () => {
+  const calls = [];
+  const all = nums(8);
+  const r = await copyInChunks(all, async (list) => {
+    calls.push([...list]);
+    return list.map((n) => (n === all[1] || (n === all[7] && calls.length <= 2) ? failed(n) : saved(n)));
+  });
+  assert.deepEqual(calls.slice(2), [[all[1], all[7]]]);
+  assert.deepEqual(r.filter((x) => x.status === 'failed').map((x) => x.equipmentNumber), [all[1]]);
+  assert.equal(r.length, 8);
+});
+
+test('permintaan yang putus hanya menggagalkan potongannya; aset yang hilang dari balasan dianggap gagal', async () => {
+  const all = nums(12);
+  const r = await copyInChunks(all, async (list) => {
+    if (list.includes(all[0])) throw new Error('Koneksi terputus.');
+    return list.slice(1).map(saved);
+  });
+  assert.deepEqual(r.slice(0, 6).map((x) => [x.status, x.error]), Array(6).fill(['failed', 'Koneksi terputus.']));
+  assert.equal(r[6].status, 'failed');
+  assert.ok(r.slice(7).every((x) => x.status === 'saved'));
+});
+
+test('tersimpan di server tetapi balasannya hilang: percobaan ulang membalas skipped, bukan gagal', async () => {
+  let first = true;
+  const r = await copyInChunks(nums(2), async (list) => {
+    if (first) { first = false; throw new Error('putus'); }
+    return list.map((equipmentNumber) => ({ equipmentNumber, status: 'skipped' }));
+  });
+  assert.deepEqual(r.map((x) => x.status), ['skipped', 'skipped']);
+});
+
+test('pesan ringkas: satu per peralatan', () => {
+  assert.deepEqual(storingCopyMessage('X-Ray', { saved: 5, already: 0, failed: [] }), { text: 'Foto Storing X-Ray masuk ke 5 aset Preventive Daily.', tone: 'success' });
+  assert.deepEqual(storingCopyMessage('X-Ray', { saved: 3, already: 2, failed: [] }), { text: 'Foto Storing X-Ray masuk ke 3 aset Preventive Daily. 2 aset sudah berfoto, tidak ditimpa.', tone: 'success' });
+  assert.deepEqual(storingCopyMessage('WTMD', { saved: 0, already: 3, failed: [] }), { text: 'Foto Storing WTMD tidak ditambahkan ke Preventive Daily: 3 aset sudah berfoto, tidak ditimpa.', tone: 'info' });
+  assert.deepEqual(storingCopyMessage('WTMD', { saved: 2, already: 0, failed: ['PSCP 2D No.4'] }), { text: 'Foto Storing WTMD gagal masuk ke 1 aset Preventive Daily (PSCP 2D No.4), 2 tersimpan. Buka tab Preventive lalu tekan Retry.', tone: 'error' });
+});
+
+test('foto di penyimpanan cadangan Supabase tidak dikirim ke server untuk disalin', () => {
+  assert.equal(isCloudinaryImageUrl('https://res.cloudinary.com/wha6e7fj/image/upload/v1/SSES_T2_Dokumentasi/Storing/a.jpg'), true);
+  assert.equal(isCloudinaryImageUrl('https://proyek.supabase.co/storage/v1/object/public/dokumentasi/a.jpg'), false);
+  assert.equal(isCloudinaryImageUrl(null), false);
+});
+
+test('pesan beberapa peralatan digabung: kegagalan di depan dan tidak tertimpa sukses', () => {
+  const ok = { text: 'A.', tone: 'success' };
+  const bad = { text: 'B.', tone: 'error' };
+  assert.deepEqual(combineStoringMessages([ok, null, bad]), { text: 'B. A.', tone: 'error' });
+  assert.deepEqual(combineStoringMessages([ok, ok]), { text: 'A. A.', tone: 'success' });
+  assert.equal(combineStoringMessages([null]), null);
+});

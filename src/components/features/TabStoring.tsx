@@ -20,8 +20,12 @@ import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 import { StoringPreventivePreview } from './storing/StoringPreventivePreview';
 import { usePreventiveStore } from '../../store/usePreventiveStore';
-import { sendStoringCollageToPreventive } from '../../lib/services/storingPreventiveSync';
-import type { StoringPreventiveResult } from '../../lib/services/storingPreventiveSync';
+import { sendStoringPhotoToPreventive } from '../../lib/services/storingPreventiveSync';
+import { breakdownLiftLocations } from '../../lib/utils/storingPreventiveAssets';
+import { combineStoringMessages, isCloudinaryImageUrl, storingCopyMessage } from '../../lib/utils/storingPreventiveCopy';
+import type { StoringMessage } from '../../lib/utils/storingPreventiveCopy';
+import { assetPlaceLabel } from '../../lib/utils/kalibrasiPreventiveMatch';
+import { createLimiter } from '../../lib/utils/preventiveImage';
 import { nextStoringPeralatan, removedEquipWithMedia, confirmRemoveMessage, keepEquipEntries, equipWithMedia } from '../../lib/utils/storingPhotos';
 
 /** Lampiran satu peralatan: foto/video, kolase hasil LiveCollagePreview, dan teks kolasenya. */
@@ -39,7 +43,7 @@ const revokePhotos = (list: readonly Photo[]) => {
 
 export const TabStoring: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
-  const { jenisPeralatanData, storingLocAc, storingLocDefault } = useMasterDataStore();
+  const { jenisPeralatanData, penempatanData, storingLocAc, storingLocDefault } = useMasterDataStore();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -74,11 +78,22 @@ export const TabStoring: React.FC = () => {
     updateMedia(equip, (m) => ({ ...m, photos: fn(m.photos) }));
   };
 
-  // Daftar aset & group Preventive dipakai untuk pratinjau & pengiriman kolase ke foto group Preventive Daily.
+  // Daftar aset & group Preventive dipakai untuk pratinjau, tombol "Pilih semua", dan pengiriman foto ke aset Preventive Daily.
   React.useEffect(() => {
     if (usePreventiveStore.getState().loadState === 'idle') void usePreventiveStore.getState().refresh();
   }, []);
-  // Pratinjau Preventive per peralatan: kolase tiap peralatan hanya dikirim ke group yang tersentuh peralatan itu.
+  const preventiveAssets = usePreventiveStore((s) => s.assets);
+  const preventiveGroups = usePreventiveStore((s) => s.groups);
+  const isAccessControl = storingData.peralatan.includes('Access Control');
+  const breakdownLift = React.useMemo(
+    () => (isAccessControl && penempatanData ? breakdownLiftLocations(getGeneralLokasiOptions('Access Control'), preventiveAssets, preventiveGroups) : []),
+    [isAccessControl, penempatanData, preventiveAssets, preventiveGroups],
+  );
+  const selectBreakdownLift = () => {
+    // Tempat Breakdown & Lift tidak punya pilihan nomor, jadi acNomor tidak berubah.
+    setStoringData(prev => ({ ...prev, acLokasi: [...new Set([...(prev.acLokasi || []), ...breakdownLift])] }));
+  };
+  // Pratinjau Preventive per peralatan: foto tiap peralatan hanya masuk ke aset jenis itu.
   const preventiveFormByEquip = React.useMemo(
     () => Object.fromEntries(storingData.peralatan.map((equip) => [equip, { peralatan: [equip], acLokasi: storingData.acLokasi, acNomor: storingData.acNomor }])),
     [storingData.peralatan, storingData.acLokasi, storingData.acNomor],
@@ -229,6 +244,29 @@ export const TabStoring: React.FC = () => {
     });
   };
 
+  /** Foto satu peralatan -> setiap aset Preventive Daily yang cocok, mengembalikan ringkasan untuk maskot. */
+  const sendToPreventive = async (equip: string, photo: File | null, archiveUrl: Promise<string | null> | undefined): Promise<StoringMessage | null> => {
+    if (!photo || !archiveUrl) return null;
+    try {
+      const res = await sendStoringPhotoToPreventive({
+        form: { peralatan: [equip], acLokasi: storingData.acLokasi, acNomor: storingData.acNomor },
+        penempatan: useMasterDataStore.getState().penempatanData || [],
+        tanggal: storingData.tanggal,
+        jam: storingData.waktuSelesai || storingData.waktuMulai,
+        photo,
+        archiveUrl: archiveUrl.then(url => (isCloudinaryImageUrl(url) ? url : null)),
+      });
+      if (res.skipped) {
+        // Peralatan yang memang tidak punya aset Preventive (mis. ATRS) tidak perlu dikabarkan.
+        return !res.plan || res.plan.assets.length > 0 ? { text: `Foto Storing ${equip} tidak dikirim ke Preventive: ${res.skipped}`, tone: 'warning' } : null;
+      }
+      return storingCopyMessage(equip, { saved: res.saved.length, already: res.already.length, failed: res.failed.map(assetPlaceLabel) });
+    } catch (err) {
+      console.error(`Gagal mengirim foto Storing ${equip} ke Preventive:`, err);
+      return { text: `Foto Storing ${equip} gagal dikirim ke Preventive.`, tone: 'error' };
+    }
+  };
+
   // === Submit ===
   const handleStoringSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,26 +330,34 @@ export const TabStoring: React.FC = () => {
     const shareGroups = equipGroups.map(g => g.files);
     const finalFilesToShare = shareGroups.flat();
 
+    let markShared = () => {};
+    const shared = new Promise<void>(resolve => { markShared = resolve; });
+
     // Jalankan upload Cloudinary, simpan Supabase, dan sync checklist di background secara non-blocking
     // agar User Gesture browser tidak kedaluwarsa sehingga WhatsApp langsung terbuka dengan media
     (async () => {
-      const uploadedPhotoUrls: string[] = [];
-      if (finalFilesToShare.length > 0) {
-        for (const file of finalFilesToShare) {
-          try {
-            const res = await uploadPhotoToCloudinary(file, undefined, { category: 'Storing' });
-            if (res && res.status === 'success' && res.url) {
-              uploadedPhotoUrls.push(res.url);
-            } else if (res && res.status === 'error') {
-              console.error("Upload Cloudinary gagal:", res.message);
-              alert(`⚠️ Foto gagal disimpan ke Cloudinary:\n${res.message}`);
-            }
-          } catch (e) {
-            console.error("Gagal upload foto storing ke Cloudinary:", e);
-            alert(`⚠️ Foto gagal disimpan ke Cloudinary:\n${(e as Error).message}`);
+      const uploadToArchive = async (file: File): Promise<string | null> => {
+        try {
+          const res = await uploadPhotoToCloudinary(file, undefined, { category: 'Storing' });
+          if (res && res.status === 'success' && res.url) return res.url;
+          if (res && res.status === 'error') {
+            console.error("Upload Cloudinary gagal:", res.message);
+            alert(`⚠️ Foto gagal disimpan ke Cloudinary:\n${res.message}`);
           }
+        } catch (e) {
+          console.error("Gagal upload foto storing ke Cloudinary:", e);
+          alert(`⚠️ Foto gagal disimpan ke Cloudinary:\n${(e as Error).message}`);
         }
+        return null;
+      };
+      // Kolase diunggah lebih dulu dari video: begitu URL-nya ada, server langsung menyalinnya ke aset Preventive.
+      const limitArchive = createLimiter(2);
+      const archive = new Map<File, Promise<string | null>>();
+      for (const file of [...equipGroups.flatMap(g => (g.collage ? [g.collage] : [])), ...finalFilesToShare]) {
+        if (!archive.has(file)) archive.set(file, limitArchive(() => uploadToArchive(file)));
       }
+      const preventiveJobs = equipGroups.map(g => sendToPreventive(g.equip, g.collage, g.collage ? archive.get(g.collage) : undefined));
+      const uploadedPhotoUrls = (await Promise.all(finalFilesToShare.map(file => archive.get(file)))).filter((url): url is string => !!url);
 
       try {
         const locString = (storingData.acLokasi && storingData.acLokasi.length > 0)
@@ -338,40 +384,6 @@ export const TabStoring: React.FC = () => {
         console.error("Gagal menyimpan data storing ke database:", dbErr);
       }
 
-      // Kolase tiap peralatan -> foto group Preventive Daily untuk group asset yang tersentuh peralatan itu.
-      for (const g of equipGroups) {
-        if (!g.collage) continue;
-        let res: StoringPreventiveResult;
-        try {
-          res = await sendStoringCollageToPreventive({
-            form: { peralatan: [g.equip], acLokasi: storingData.acLokasi, acNomor: storingData.acNomor },
-            penempatan: useMasterDataStore.getState().penempatanData || [],
-            tanggal: storingData.tanggal,
-            jam: storingData.waktuSelesai || storingData.waktuMulai,
-            collage: g.collage,
-          });
-        } catch (err) {
-          console.error(`Gagal mengirim kolase Storing ${g.equip} ke Preventive:`, err);
-          sayPet(`Kolase Storing ${g.equip} gagal dikirim ke Preventive.`, 'error');
-          continue;
-        }
-        const noQr = res.plan?.noQr.map((t) => t.group.name) ?? [];
-        if (res.skipped) {
-          if (res.plan && (res.plan.targets.length > 0 || noQr.length > 0)) {
-            sayPet(`Kolase Storing ${g.equip} tidak dikirim ke Preventive: ${res.skipped}${noQr.length > 0 ? ` (${noQr.join(', ')})` : ''}`, 'warning');
-          }
-        } else {
-          const names = (list: { name: string }[]) => list.map((x) => x.name).join(', ');
-          if (res.failed.length > 0) {
-            sayPet(`Foto group Preventive Daily (${g.equip}) gagal: ${names(res.failed)}. Ulangi dari tab Preventive (tombol Retry).`, 'error');
-          }
-          if (res.saved.length > 0) {
-            sayPet(`Kolase Storing ${g.equip} tersimpan sebagai foto group Preventive Daily: ${names(res.saved)}.`, 'success');
-          }
-          if (noQr.length > 0) sayPet(`Dilewati, group belum punya QR code: ${noQr.join(', ')}.`, 'warning');
-        }
-      }
-
       saveStoringToChecklistSync({
         supervisorAvsec: storingData.supervisorAvsec,
         supervisorAvsecMap: storingData.supervisorAvsecMap,
@@ -380,6 +392,11 @@ export const TabStoring: React.FC = () => {
         waktuMulai: storingData.waktuMulai,
         waktuSelesai: storingData.waktuSelesai
       });
+      const summary = combineStoringMessages(await Promise.all(preventiveJobs));
+      // Tunggu lembar berbagi selesai agar kabar gagal tidak tertimpa pesan "laporan terkirim". Dibatasi karena ada peramban yang
+      // tidak pernah melaporkan navigator.share selesai.
+      await Promise.race([shared, new Promise(resolve => setTimeout(resolve, 20_000))]);
+      if (summary) sayPet(summary.text, summary.tone);
     })();
 
     const message = generateWA_Storing(storingData);
@@ -390,6 +407,7 @@ export const TabStoring: React.FC = () => {
         setTimeout(() => setIsCopied(false), 3000);
       }, 'storing');
     } finally {
+      markShared();
       setTimeout(unlock, 2500);
     }
   };
@@ -482,6 +500,16 @@ export const TabStoring: React.FC = () => {
             <label className="block text-sm font-medium text-slate-700 mb-2">
               Lokasi{storingData.peralatan.length > 0 && <span className="text-xs text-slate-400 font-normal"> (Pilih 1 atau lebih)</span>}
             </label>
+            {breakdownLift.length > 0 && (
+              <button
+                type="button"
+                onClick={selectBreakdownLift}
+                data-testid="storing-pilih-breakdown-lift"
+                className="mb-2 w-full min-h-[44px] rounded-lg border border-blue-600 bg-white text-blue-700 text-sm font-bold flex items-center justify-center gap-2 transition-colors hover:bg-blue-50"
+              >
+                <CheckCircle className="w-4 h-4 shrink-0" aria-hidden="true" /> Pilih semua Breakdown &amp; Lift ({breakdownLift.length})
+              </button>
+            )}
             <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 ${hasError('lokasi') ? `p-2 rounded-lg border ${FIELD_ERROR_CLASS}` : ''}`} data-field="lokasi">
               {(() => {
                 const locOpts = storingData.peralatan.includes('Access Control')
