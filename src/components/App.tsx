@@ -26,6 +26,10 @@ import { PendingShareBar } from './shared/PendingShareBar';
 import { useAppStore } from '../store/useAppStore';
 import { useMasterDataStore } from '../store/useMasterDataStore';
 import { useAuthStore } from '../store/useAuthStore';
+// Service memuat server function dengan import() agar tetap bisa diuji di Node. Tanpa dua impor ini, hasil build-nya berkas terpisah
+// yang namanya berganti tiap deploy: halaman yang sudah terbuka mendapat 404 dan unggah foto gagal sampai dimuat ulang.
+import '../lib/server/preventive.functions';
+import '../lib/server/storageAdmin.functions';
 
 interface TabItem {
   id: string;

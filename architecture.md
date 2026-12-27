@@ -37,7 +37,7 @@ graph TD
 
 Daftar pustaka dan versi ada di [README.md](README.md#stack). Yang perlu diketahui:
 
-* Semua tab diimpor statis di `App.tsx`. Yang dimuat saat dibutuhkan hanya pustaka besar (html2pdf.js, ExcelJS, JSZip, pdfjs-dist) dan server function.
+* Semua tab diimpor statis di `App.tsx`. Yang dimuat saat dibutuhkan hanya pustaka besar (html2pdf.js, ExcelJS, JSZip, pdfjs-dist). Server function ikut berkas utama lewat impor statis di `App.tsx`: berkas terpisah berganti nama tiap deploy, sehingga halaman yang masih terbuka mendapat 404.
 * Kolase, teks di atas foto, dan tanda tangan memakai Canvas 2D bawaan peramban, tanpa pustaka canvas.
 * `xlsx` (SheetJS) hanya untuk **membaca** Excel; ekspor Excel memakai ExcelJS.
 
