@@ -1,5 +1,7 @@
 # Rencana: lampiran video ikut terkirim ke WhatsApp
 
+> Catatan 27 Des 2026: sub-tab Uji Share WA sudah dihapus (lihat `2026-11-15-hapus-uji-share-wa.md`).
+
 Tanggal: 10 Nov 2026. Status: Fase 1–4 selesai di kode (10 Nov 2026); menunggu uji di iPhone dan Android
 lewat sub-tab Uji Share WA untuk memutuskan strategi iPhone.
 

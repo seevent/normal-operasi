@@ -1,6 +1,6 @@
 # Desain: Tab Peralatan (daftar peralatan milik API per lokasi, detail, dan riwayat)
 
-Status: **desain, belum diimplementasikan** (19 Des 2026).
+Status: **diimplementasikan 20 Des 2026.** Isi di bawah adalah catatan desain tertanggal 19 Des 2026.
 
 Permintaan pengguna: tab Peralatan berisi daftar peralatan milik API, dibagi per lokasi. Ketuk peralatan → muncul detail semua informasinya. Geser (slide) di detail → daftar riwayat perbaikan, kegiatan, dan kalibrasi peralatan itu.
 
