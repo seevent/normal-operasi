@@ -50,7 +50,7 @@ Versi yang terpasang menurut `package-lock.json`, 27 Des 2026.
 
 | Bagian | Teknologi |
 |---|---|
-| Framework | React 19.2.5, TanStack Start 1.168.59, TanStack Router 1.170.40, TypeScript 5.9.3 |
+| Framework | React 19.2.5, TanStack Start 1.168.60, TanStack Router 1.170.41, TypeScript 5.9.3 |
 | Build | Vite 7.3.6; HTTPS lokal lewat `@vitejs/plugin-basic-ssl` 2.3.0 |
 | Tampilan | Tailwind CSS 4.2.2, Lucide React 0.576.0 |
 | State | Zustand 5.0.14 |
