@@ -5,6 +5,7 @@
 
 import { createServerFn } from '@tanstack/react-start';
 import { confirmUpload, createUploadTicket } from './preventiveUpload.server.ts';
+import { copyPhotoToAssets } from './preventiveCopy.server.ts';
 import { deletePreventiveGroupPhotos, deletePreventivePhotos } from './preventiveDelete.server.ts';
 import type { DeletePhotosResult } from './preventiveDelete.server.ts';
 import { confirmGroupUpload, createGroupQrUploadTicket, createGroupUploadTicket } from './preventiveGroup.server.ts';
@@ -12,7 +13,7 @@ import type { GroupQrUploadTicket } from './preventiveGroup.server.ts';
 import { listPreventiveQrCodes } from './preventiveQr.server.ts';
 import { createQrUploadTicket } from './preventiveQrUpload.server.ts';
 import type { QrUploadTicket } from './preventiveQrUpload.server.ts';
-import type { ConfirmResult, UploadTicket } from '../data/preventiveTypes.ts';
+import type { ConfirmResult, CopyResult, UploadTicket } from '../data/preventiveTypes.ts';
 
 interface TicketInput {
   period: string;
@@ -39,6 +40,11 @@ export const getPreventiveUploadTicket = createServerFn({ method: 'POST' })
 export const confirmPreventiveUpload = createServerFn({ method: 'POST' })
   .validator((data: ConfirmInput) => data)
   .handler(async ({ data }): Promise<ConfirmResult> => confirmUpload(data, serverDeps()));
+
+/** Salin satu foto arsip Storing ke beberapa aset sekaligus (maks. MAX_COPY_ASSETS); aset yang sudah berfoto dilewati. */
+export const copyPreventivePhotoFn = createServerFn({ method: 'POST' })
+  .validator((data: { period: string; expectedKey: string; sourceUrl: string; equipmentNumbers: string[] }) => data)
+  .handler(async ({ data }): Promise<CopyResult> => copyPhotoToAssets(data, serverDeps()));
 
 /** Peta nomor equipment → URL gambar QR code peralatan di Cloudinary (folder PRIMA/QR CODE). */
 export const getPreventiveQrCodes = createServerFn({ method: 'POST' })
