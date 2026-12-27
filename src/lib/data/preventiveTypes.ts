@@ -81,3 +81,17 @@ export interface ConfirmResult {
   version: number;
   secureUrl: string;
 }
+
+/** Aset per permintaan salin foto: server mengunggah semuanya dalam satu fungsi (batas Netlify 60 detik). */
+export const MAX_COPY_ASSETS = 6;
+
+/** Hasil salin satu foto ke satu aset. `skipped` = aset sudah berfoto pada periode ini, tidak ditimpa. */
+export type CopyItem =
+  | { equipmentNumber: string; status: 'saved'; photoIndex: number; version: number; secureUrl: string }
+  | { equipmentNumber: string; status: 'skipped' }
+  | { equipmentNumber: string; status: 'failed'; error: string };
+
+export interface CopyResult {
+  periodKey: string;
+  results: CopyItem[];
+}

@@ -47,7 +47,9 @@ test('TabStoring memakai lampiran per peralatan untuk WA, Cloudinary, dan Preven
   assert.match(src, /listType=\{`storing-\$\{equip\}`\}/);
   assert.match(src, /equipWithMedia\(storingData\.peralatan, photosByEquip\)/);
   assert.match(src, /shareReportWithMedia\(message, shareGroups,/);
-  assert.match(src, /form: \{ peralatan: \[g\.equip\], acLokasi: storingData\.acLokasi, acNomor: storingData\.acNomor \}/);
+  assert.match(src, /form: \{ peralatan: \[equip\], acLokasi: storingData\.acLokasi, acNomor: storingData\.acNomor \}/);
+  assert.match(src, /sendToPreventive\(g\.equip, g\.collage,/);
+  assert.doesNotMatch(src, /groupPseudoAsset|sendStoringCollage/);
   assert.match(src, /window\.confirm\(confirmText\)/);
   assert.doesNotMatch(src, /useState<Photo\[\]>/);
 });

@@ -26,6 +26,7 @@ export const UnitPeralatanManager: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
 
   // Filters
   const [filterJenis, setFilterJenis] = useState<string>('');
@@ -145,9 +146,15 @@ export const UnitPeralatanManager: React.FC = () => {
     setIsFormOpen(true);
   };
 
+  /** Pesan galat ada di atas form, tombol Simpan di bawah: gulirkan agar alasannya terlihat. */
+  const failSave = (message: string) => {
+    setErrorMsg(message);
+    requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: 'center' }));
+  };
+
   const handleSave = async () => {
     if (!formTipe) {
-      setErrorMsg('Mohon pilih Jenis dan Tipe Mesin terlebih dahulu!');
+      failSave('Mohon pilih Jenis dan Tipe Mesin terlebih dahulu!');
       return;
     }
 
@@ -160,7 +167,7 @@ export const UnitPeralatanManager: React.FC = () => {
     if (kodeSumber) {
       const owner = findKodeSumberOwner(unitList, kodeSumber, editingId);
       if (owner) {
-        setErrorMsg(kodeSumberDobelMessage(kodeSumber, unitLabel(owner, penempatanData)));
+        failSave(kodeSumberDobelMessage(kodeSumber, unitLabel(owner, penempatanData)));
         return;
       }
     }
@@ -181,7 +188,7 @@ export const UnitPeralatanManager: React.FC = () => {
     // Generator hanya untuk unit X-Ray yang sudah tersimpan; dicek dulu sebelum apa pun disimpan.
     const genPlan = media.planGenerators(isFormXRay, editingId, generatorRows);
     if (genPlan.error) {
-      setErrorMsg(genPlan.error);
+      failSave(genPlan.error);
       return;
     }
 
@@ -222,7 +229,7 @@ export const UnitPeralatanManager: React.FC = () => {
       resetForm();
     } catch (err) {
       console.error('Error saving unit:', err);
-      setErrorMsg(
+      failSave(
         isUniqueViolation(err) && kodeSumber
           ? kodeSumberDobelMessage(kodeSumber, 'lain (data terbaru di server)')
           : getErrorMessage(err, 'Terjadi kesalahan saat menyimpan data unit.')
@@ -350,7 +357,7 @@ export const UnitPeralatanManager: React.FC = () => {
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3 bg-red-100 text-red-700 text-sm rounded-xl flex items-start gap-2 border border-red-200">
+            <div ref={errorRef} role="alert" className="mb-4 p-3 bg-red-100 text-red-700 text-sm rounded-xl flex items-start gap-2 border border-red-200">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
               <p>{errorMsg}</p>
             </div>

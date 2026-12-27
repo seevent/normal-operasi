@@ -1,22 +1,24 @@
-// Pratinjau di form Storing: group asset Preventive Daily mana yang akan menerima kolase sebagai foto group,
-// berapa aset yang ikut "Tersimpan", dan group yang dilewati karena belum punya QR code.
+// Pratinjau di form Storing: aset Preventive Daily mana yang akan menerima foto peralatan ini, sebelum laporan dikirim.
 import React, { useMemo } from 'react';
 import { ClipboardCheck, AlertCircle } from 'lucide-react';
 import { usePreventiveStore } from '../../../store/usePreventiveStore';
 import { useMasterDataStore } from '../../../store/useMasterDataStore';
-import { previewStoringPreventive } from '../../../lib/services/storingPreventiveSync';
-import type { StoringFormLike } from '../../../lib/utils/storingPreventiveGroups';
+import { assetPlaceLabel } from '../../../lib/utils/kalibrasiPreventiveMatch';
+import { planStoringAssets } from '../../../lib/utils/storingPreventiveAssets';
+import type { StoringFormLike } from '../../../lib/utils/storingPreventiveAssets';
+
+/** Lebih dari ini, daftar lokasi di judul lebih panjang daripada daftar asetnya sendiri. */
+const MAX_TITLE_LOCATIONS = 3;
 
 export const StoringPreventivePreview: React.FC<{ form: StoringFormLike; hasPhoto: boolean }> = ({ form, hasPhoto }) => {
   const assets = usePreventiveStore((s) => s.assets);
-  const groups = usePreventiveStore((s) => s.groups);
   const loadState = usePreventiveStore((s) => s.loadState);
   const penempatanData = useMasterDataStore((s) => s.penempatanData);
 
   const ready = form.peralatan.length > 0 && form.acLokasi.length > 0;
   const plan = useMemo(
-    () => (ready && assets.length > 0 ? previewStoringPreventive(form, assets, groups, penempatanData || []) : null),
-    [form, assets, groups, penempatanData, ready],
+    () => (ready && assets.length > 0 ? planStoringAssets(form, assets, penempatanData || []) : null),
+    [form, assets, penempatanData, ready],
   );
 
   if (!ready) return null;
@@ -27,38 +29,43 @@ export const StoringPreventivePreview: React.FC<{ form: StoringFormLike; hasPhot
       </p>
     );
   }
-  if (plan.targets.length === 0 && plan.noQr.length === 0) return null;
+  if (plan.assets.length === 0 && plan.warehouse.length === 0) return null;
+
+  const equip = form.peralatan.join(', ');
+  const title = form.acLokasi.length <= MAX_TITLE_LOCATIONS ? `${equip} ${form.acLokasi.join(', ')}` : equip;
+  const unit = form.peralatan.includes('Access Control') ? 'pintu/ruang' : 'aset';
 
   return (
     <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs space-y-2" data-testid="storing-preventive-preview">
-      {plan.targets.length > 0 && (
+      {plan.assets.length > 0 && (
         <>
           <p className="font-bold text-emerald-800 flex items-center gap-1.5">
             <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-            {hasPhoto ? 'Kolase ini juga masuk Preventive Daily sebagai foto group:' : 'Tambahkan foto: kolasenya masuk Preventive Daily sebagai foto group:'}
+            {hasPhoto ? 'Foto ini juga masuk Preventive Daily:' : 'Tambahkan foto: fotonya masuk Preventive Daily:'}
           </p>
-          <ul className="space-y-1">
-            {plan.targets.map((t) => (
-              <li key={t.group.id} className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-2 py-1.5">
-                <span className="font-semibold text-slate-800 min-w-0 break-words">{t.group.name}</span>
-                <span className="shrink-0 text-slate-600">{t.members} aset Tersimpan</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-emerald-900">Semua anggota group ikut Tersimpan, termasuk peralatan yang tidak dicentang di form ini.</p>
+          <div className="rounded-lg border border-emerald-200 bg-white px-2.5 py-2 space-y-1.5">
+            <p className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800 min-w-0 break-words">{title}</span>
+              <span className="shrink-0 font-bold text-emerald-800">
+                {plan.assets.length} {unit}
+              </span>
+            </p>
+            <ul className="flex flex-wrap gap-1">
+              {plan.assets.map((a) => (
+                <li key={a.equipmentNumber} className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                  {assetPlaceLabel(a)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-emerald-900">Hanya peralatan di daftar ini yang menjadi Tersimpan. Aset yang sudah berfoto hari ini tidak ditimpa.</p>
         </>
       )}
-      {plan.noQr.length > 0 && (
-        <div className="text-amber-800 space-y-0.5">
-          <p className="font-semibold flex items-center gap-1">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Dilewati, group belum punya QR code (unggah di tab Data):
-          </p>
-          <ul className="pl-5 list-disc">
-            {plan.noQr.map((t) => (
-              <li key={t.group.id}>{t.group.name}</li>
-            ))}
-          </ul>
-        </div>
+      {plan.warehouse.length > 0 && (
+        <p className="font-semibold text-amber-800 flex items-start gap-1">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
+          {plan.warehouse.map(assetPlaceLabel).join(', ')}: di gudang, foto tidak masuk Preventive.
+        </p>
       )}
     </div>
   );

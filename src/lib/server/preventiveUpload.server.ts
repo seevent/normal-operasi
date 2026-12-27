@@ -22,7 +22,8 @@ export type PreventiveErrorCode =
   | 'upstream'
   | 'verify_failed'
   | 'record_failed'
-  | 'photo_limit';
+  | 'photo_limit'
+  | 'period_changed';
 
 export class PreventiveServerError extends Error {
   readonly code: PreventiveErrorCode;
@@ -209,7 +210,7 @@ export const createUploadTicket = async (
   };
 };
 
-interface CloudinaryResource {
+export interface CloudinaryResource {
   public_id?: unknown;
   version?: unknown;
   asset_folder?: unknown;
@@ -219,6 +220,64 @@ interface CloudinaryResource {
   height?: unknown;
   bytes?: unknown;
 }
+
+/**
+ * Cocokkan foto di Cloudinary dengan yang seharusnya diunggah, lalu pastikan sudah terkompresi (JPEG, sisi terpanjang
+ * <= 1280 px, ukuran wajar). Mengembalikan secure_url dari Cloudinary; tidak cocok -> galat verify_failed.
+ */
+export const verifyResource = (
+  resource: CloudinaryResource,
+  expected: { publicId: string; assetFolder: string; version: number; nowSeconds: number },
+): string => {
+  const verified =
+    resource.public_id === expected.publicId &&
+    resource.asset_folder === expected.assetFolder &&
+    resource.version === expected.version &&
+    Math.abs(expected.nowSeconds - expected.version) <= MAX_VERSION_SKEW_SECONDS &&
+    typeof resource.secure_url === 'string';
+  if (!verified) {
+    throw new PreventiveServerError('verify_failed', 'Foto di Cloudinary tidak cocok dengan unggahan ini. Coba unggah ulang.');
+  }
+  const compressed =
+    (resource.format === 'jpg' || resource.format === 'jpeg') &&
+    typeof resource.width === 'number' &&
+    typeof resource.height === 'number' &&
+    Math.max(resource.width, resource.height) <= MAX_PHOTO_EDGE &&
+    typeof resource.bytes === 'number' &&
+    resource.bytes > 0 &&
+    resource.bytes <= MAX_PHOTO_BYTES;
+  if (!compressed) {
+    throw new PreventiveServerError('verify_failed', 'Foto belum terkompresi dengan benar. Coba unggah ulang.');
+  }
+  return resource.secure_url as string;
+};
+
+/** Catat satu foto lewat RPC record_preventive_photo (database memeriksa ulang aset, periode, versi, dan URL). */
+export const recordPhoto = async (
+  deps: ServerDeps,
+  cfg: Config,
+  photo: { period: PreventivePeriod; equipmentNumber: string; version: number; secureUrl: string; photoIndex: number },
+): Promise<void> => {
+  const rpc = await callUpstream(
+    deps,
+    `${cfg.supabaseUrl}/rest/v1/rpc/record_preventive_photo`,
+    {
+      method: 'POST',
+      headers: { ...supabaseHeaders(cfg.serviceKey), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_period: photo.period,
+        p_equipment: photo.equipmentNumber,
+        p_version: photo.version,
+        p_secure_url: photo.secureUrl,
+        p_index: photo.photoIndex,
+      }),
+    },
+    'Database',
+  );
+  if (!rpc.ok) {
+    throw new PreventiveServerError('record_failed', 'Foto terunggah tetapi gagal dicatat. Coba lagi.');
+  }
+};
 
 export const confirmUpload = async (
   input: { period: unknown; equipmentNumber: unknown; version: unknown; photoIndex?: unknown },
@@ -264,44 +323,9 @@ export const confirmUpload = async (
     throw new PreventiveServerError('upstream', 'Balasan Cloudinary tidak dapat dibaca.');
   }
 
-  const nowSeconds = Math.floor(now.getTime() / 1000);
-  const verified =
-    resource.public_id === publicId &&
-    resource.asset_folder === assetFolder &&
-    resource.version === version &&
-    Math.abs(nowSeconds - version) <= MAX_VERSION_SKEW_SECONDS &&
-    typeof resource.secure_url === 'string';
-  // Bukti kompresi dari sisi server: JPEG, sisi terpanjang <= 1280 px, ukuran wajar.
-  const compressed =
-    (resource.format === 'jpg' || resource.format === 'jpeg') &&
-    typeof resource.width === 'number' &&
-    typeof resource.height === 'number' &&
-    Math.max(resource.width, resource.height) <= MAX_PHOTO_EDGE &&
-    typeof resource.bytes === 'number' &&
-    resource.bytes > 0 &&
-    resource.bytes <= MAX_PHOTO_BYTES;
-  if (verified && !compressed) {
-    throw new PreventiveServerError('verify_failed', 'Foto belum terkompresi dengan benar. Coba unggah ulang.');
-  }
-  if (!verified) {
-    throw new PreventiveServerError('verify_failed', 'Foto di Cloudinary tidak cocok dengan unggahan ini. Coba unggah ulang.');
-  }
-  const secureUrl = resource.secure_url as string;
-
   // URL yang dicatat selalu berasal dari Cloudinary, bukan dari klien.
-  const rpc = await callUpstream(
-    deps,
-    `${cfg.supabaseUrl}/rest/v1/rpc/record_preventive_photo`,
-    {
-      method: 'POST',
-      headers: { ...supabaseHeaders(cfg.serviceKey), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_period: period, p_equipment: equipmentNumber, p_version: version, p_secure_url: secureUrl, p_index: photoIndex }),
-    },
-    'Database',
-  );
-  if (!rpc.ok) {
-    throw new PreventiveServerError('record_failed', 'Foto terunggah tetapi gagal dicatat. Coba lagi.');
-  }
+  const secureUrl = verifyResource(resource, { publicId, assetFolder, version, nowSeconds: Math.floor(now.getTime() / 1000) });
+  await recordPhoto(deps, cfg, { period, equipmentNumber, version, secureUrl, photoIndex });
 
   return { ok: true, periodKey: key, photoIndex, version, secureUrl };
 };

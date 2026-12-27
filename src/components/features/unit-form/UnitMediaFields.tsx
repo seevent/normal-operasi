@@ -1,6 +1,6 @@
 // src/components/features/unit-form/UnitMediaFields.tsx
 // Tampilan bagian form edit unit yang dipakai bersama oleh Data › Unit Peralatan dan Data › Penempatan
-// Mesin (modal Edit Unit): foto unit, foto label S/N (X-Ray), serta S/N dan foto generator (X-Ray).
+// Mesin (modal Edit Unit): foto unit, foto label S/N (X-Ray), serta S/N, S/N tabung, dan foto generator (X-Ray).
 // State dan penyimpanan ada di useUnitMediaForm.ts.
 
 import React from 'react';
@@ -115,7 +115,7 @@ export const UnitMediaFields: React.FC<{
         ) : (
           <>
             <p className="text-[11px] text-slate-600 mb-3">
-              Untuk <b>koreksi data</b> (salah ketik S/N, foto kurang jelas). Penggantian generator tetap lewat tab Perbaikan / Kegiatan agar riwayat lepas-pasang tercatat.
+              Untuk <b>koreksi data</b> (salah ketik S/N, S/N tabung, foto kurang jelas). Penggantian generator tetap lewat tab Perbaikan / Kegiatan agar riwayat lepas-pasang tercatat.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {GENERATOR_POSISI.map(posisi => {
@@ -125,21 +125,37 @@ export const UnitMediaFields: React.FC<{
                   <div key={posisi} className="bg-white/70 rounded-xl border border-amber-200/70 p-3 space-y-2">
                     <p className="text-xs font-black text-slate-700">
                       {posisi}{' '}
-                      {!aktif && <span className="font-normal italic text-slate-400">· belum tercatat (isi S/N + foto untuk data awal)</span>}
+                      {!aktif && <span className="font-normal italic text-slate-400">· belum tercatat</span>}
                     </p>
                     <div>
-                      <label htmlFor={`gen-sn-${posisi}`} className="block text-xs font-bold text-blue-900 mb-1">S/N generator {label}</label>
+                      <label htmlFor={`gen-sn-${posisi}`} className="block text-xs font-bold text-blue-900 mb-1">
+                        S/N generator {label} <span className="text-rose-600 font-normal">(Wajib)</span>
+                      </label>
                       <input
                         id={`gen-sn-${posisi}`}
                         type="text"
                         value={media.genDrafts[posisi].sn}
                         onChange={(e) => media.setGenDraft(posisi, { sn: e.target.value })}
-                        placeholder={aktif ? '' : 'Boleh kosong'}
+                        placeholder="Wajib diisi"
+                        aria-required="true"
+                        className="w-full p-2.5 border border-blue-200 rounded-xl text-sm font-mono bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`gen-tabung-${posisi}`} className="block text-xs font-bold text-blue-900 mb-1">
+                        S/N tabung {label} <span className="text-slate-400 font-normal">(Opsional)</span>
+                      </label>
+                      <input
+                        id={`gen-tabung-${posisi}`}
+                        type="text"
+                        value={media.genDrafts[posisi].snTabung}
+                        onChange={(e) => media.setGenDraft(posisi, { snTabung: e.target.value })}
+                        placeholder="Boleh kosong"
                         className="w-full p-2.5 border border-blue-200 rounded-xl text-sm font-mono bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
                       />
                     </div>
                     <PhotoPicker
-                      label={<><Camera className="w-3.5 h-3.5 text-blue-600" /> Foto generator {label}</>}
+                      label={<><Camera className="w-3.5 h-3.5 text-blue-600" /> Foto generator {label} {!aktif && <span className="text-rose-600 font-normal">(Wajib)</span>}</>}
                       alt={`Foto generator ${label}`}
                       previewUrl={media.genPreview[posisi]}
                       storedUrl={aktif?.foto_url || ''}
