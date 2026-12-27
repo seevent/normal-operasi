@@ -44,6 +44,18 @@ test('Mitigasi: Extension Conveyor di lokasi conveyor berkoordinasi dengan Groun
   assert.ok(items.includes('Koordinasi dengan Ground Handling.'));
 });
 
+test('Mitigasi: Breakglass tetap tampil bila lift dipilih bersama lokasi lain', () => {
+  const breakglass = 'Pecahkan Emergency Breakglass jika diperlukan.';
+  const list = (...lokasi) => getApplicableMitigasiList({ peralatan: 'Access Control', jenis: 'Access Control', lokasiList: lokasi.map((lokasi1) => ({ lokasi1 })) });
+  const campuran = list('Lift D', 'Breakdown D', 'Lift Difable D');
+  assert.ok(campuran.includes(breakglass));
+  assert.ok(campuran.includes('Koordinasi dengan Teknik Mekanik.'));
+  // Urutan pilihan tidak berpengaruh; baris lokasi yang masih kosong bukan lokasi lain.
+  assert.ok(list('Breakdown D', 'Lift D').includes(breakglass));
+  assert.ok(!list('Lift D', '').includes(breakglass));
+  assert.ok(!list('Lift D', 'Lift Difable D').includes(breakglass));
+});
+
 test('Mitigasi: Access Control di lift pakai Teknik Mekanik, tanpa Breakglass & tanpa Teknik Sipil', () => {
   const lift = getApplicableMitigasiList(ctx({ peralatan: 'Access Control Lift', jenis: 'Access Control', lokasi1: 'Lift Kargo D' }));
   assert.ok(lift.includes('Koordinasi dengan Teknik Mekanik.'));
