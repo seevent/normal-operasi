@@ -6,6 +6,7 @@ import {
 } from '../lib/data/masterData';
 import { supabase } from '../lib/supabaseClient';
 import { setCloudinaryConfig, getCloudinaryConfig } from '../lib/services/cloudinaryService';
+import { savePersonel, type PersonelRecord } from '../lib/services/personelService';
 import { PmDisplaySettings } from '../lib/utils/pmScheduleParser';
 
 export const DEFAULT_PM_DISPLAY_SETTINGS: PmDisplaySettings = {
@@ -42,10 +43,13 @@ const saveConfigToSupabase = async (key: string, data: any): Promise<boolean> =>
 
 interface MasterDataState {
   dataApiT2: any[];
-  setDataApiT2: (data: any[]) => void;
   dataOmIasT2: any[];
-  setDataOmIasT2: (data: any[]) => void;
-  savePersonelToSupabase: (data: any[], unitName: string) => Promise<void>;
+  /** `false` selama daftar di atas masih data bawaan kode, belum dari server. */
+  personelLoaded: boolean;
+  /** Memuat personel dari server; melempar bila gagal. */
+  fetchPersonel: () => Promise<void>;
+  /** Menyimpan ke database lalu memuat ulang; melempar bila gagal. */
+  savePersonelToSupabase: (data: PersonelRecord[], removedIds: string[], unitName: string) => Promise<void>;
   storingEquipments: string[];
   setStoringEquipments: (data: string[]) => void;
   storingLocAc: string[];
@@ -83,88 +87,30 @@ interface MasterDataState {
 
 export const useMasterDataStore = create<MasterDataState>((set, get) => ({
   dataApiT2: sortPersonelByJabatan(DEFAULT_DATA_API_T2),
-  setDataApiT2: (data) => {
-    const sorted = sortPersonelByJabatan(data);
-    set({ dataApiT2: sorted });
-  },
   dataOmIasT2: sortPersonelByJabatan(DEFAULT_DATA_OM_IAS_T2),
-  setDataOmIasT2: (data) => {
-    const sorted = sortPersonelByJabatan(data);
-    set({ dataOmIasT2: sorted });
+  personelLoaded: false,
+  fetchPersonel: async () => {
+    const { data, error } = await supabase
+      .from('personel')
+      .select('id, nik, nama, no_hp, jabatan, urutan, unit_kerja(nama)')
+      .order('urutan', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+
+    const ofUnit = (unitName: string) =>
+      sortPersonelByJabatan(
+        data
+          .filter((p: any) => p.unit_kerja?.nama === unitName)
+          .map((p, idx) => ({ id: p.id, nik: p.nik || '', name: toTitleCase(p.nama), phone: p.no_hp || '', jabatan: p.jabatan || '', dbOrder: p.urutan ?? idx }))
+      );
+    set({ dataApiT2: ofUnit('API T2'), dataOmIasT2: ofUnit('OM/IAS T2'), personelLoaded: true });
   },
-  savePersonelToSupabase: async (data, unitName) => {
+  savePersonelToSupabase: async (data, removedIds, unitName) => {
+    await savePersonel(supabase, data, removedIds, unitName);
     try {
-      let unitId: number | null = null;
-      const searchPattern = unitName === 'API T2' ? '%API%' : '%OM%';
-      const { data: uData } = await supabase
-        .from('unit_kerja')
-        .select('id')
-        .ilike('nama', searchPattern)
-        .limit(1);
-
-      if (uData && uData.length > 0) {
-        unitId = uData[0].id;
-      } else {
-        const { data: newUnit } = await supabase
-          .from('unit_kerja')
-          .insert({ nama: unitName })
-          .select('id')
-          .maybeSingle();
-        if (newUnit) unitId = newUnit.id;
-      }
-
-      if (unitId) {
-        const { data: existingInDb } = await supabase
-          .from('personel')
-          .select('id')
-          .eq('unit_kerja_id', unitId);
-
-        const dbIds = existingInDb ? existingInDb.map((p: any) => p.id) : [];
-        const localIds = data.map((p: any) => p.id).filter(Boolean);
-        const idsToDelete = dbIds.filter((id: any) => !localIds.includes(id));
-
-        if (idsToDelete.length > 0) {
-          const { error: deleteErr } = await supabase
-            .from('personel')
-            .delete()
-            .in('id', idsToDelete);
-          if (deleteErr) {
-            console.error('Error deleting personnel from Supabase:', deleteErr);
-          }
-        }
-      }
-
-      for (let idx = 0; idx < data.length; idx++) {
-        const p = data[idx];
-        if (!p.name || !p.name.trim()) continue;
-        const urutanVal = idx + 1;
-        if (p.id) {
-          const payload: any = { nama: p.name, no_hp: p.phone, urutan: urutanVal };
-          if (p.nik !== undefined) payload.nik = p.nik || null;
-          if (p.jabatan !== undefined) payload.jabatan = p.jabatan || null;
-          const { error } = await supabase.from('personel').update(payload).eq('id', p.id);
-          if (error && (error.message?.includes('urutan') || error.message?.includes('jabatan') || error.message?.includes('nik'))) {
-            const fallback: any = { nama: p.name, no_hp: p.phone };
-            if (p.nik !== undefined && !error.message?.includes('nik')) fallback.nik = p.nik || null;
-            if (p.jabatan !== undefined && !error.message?.includes('jabatan')) fallback.jabatan = p.jabatan || null;
-            await supabase.from('personel').update(fallback).eq('id', p.id);
-          }
-        } else if (unitId) {
-          const payload: any = { nama: p.name, no_hp: p.phone, unit_kerja_id: unitId, urutan: urutanVal };
-          if (p.nik !== undefined) payload.nik = p.nik || null;
-          if (p.jabatan !== undefined) payload.jabatan = p.jabatan || null;
-          const { error } = await supabase.from('personel').insert(payload);
-          if (error && (error.message?.includes('urutan') || error.message?.includes('jabatan') || error.message?.includes('nik'))) {
-            const fallback: any = { nama: p.name, no_hp: p.phone, unit_kerja_id: unitId };
-            if (p.nik !== undefined && !error.message?.includes('nik')) fallback.nik = p.nik || null;
-            if (p.jabatan !== undefined && !error.message?.includes('jabatan')) fallback.jabatan = p.jabatan || null;
-            await supabase.from('personel').insert(fallback);
-          }
-        }
-      }
-      await get().initializeSupabaseData();
-    } catch (err) {
-      console.error('Failed savePersonelToSupabase:', err);
+      await get().fetchPersonel();
+    } catch {
+      throw new Error('Perubahan sudah tersimpan, tetapi daftar gagal dimuat ulang. Muat ulang halaman.');
     }
   },
   storingEquipments: DEFAULT_STORING_EQUIPMENTS,
@@ -342,46 +288,7 @@ export const useMasterDataStore = create<MasterDataState>((set, get) => ({
       }
 
       // 2. Fetch Data Personel & NIK dari Supabase
-      let finalPersonelData: any[] = [];
-      const resMain = await supabase
-        .from('personel')
-        .select(`id, nik, nama, no_hp, jabatan, urutan, unit_kerja(nama)`)
-        .order('urutan', { ascending: true })
-        .order('id', { ascending: true });
-
-      if (!resMain.error && resMain.data) {
-        finalPersonelData = resMain.data;
-      } else {
-        console.warn('Kolom urutan/jabatan mungkin belum ada di tabel personel Supabase, mencoba fallback query...', resMain.error?.message);
-        const resFallback = await supabase
-          .from('personel')
-          .select(`id, nik, nama, no_hp, jabatan, unit_kerja(nama)`)
-          .order('id', { ascending: true });
-        if (!resFallback.error && resFallback.data) {
-          finalPersonelData = resFallback.data;
-        } else {
-          const resFallback2 = await supabase
-            .from('personel')
-            .select(`id, nik, nama, no_hp, unit_kerja(nama)`)
-            .order('id', { ascending: true });
-          if (resFallback2.data) finalPersonelData = resFallback2.data;
-        }
-      }
-
-      if (finalPersonelData.length > 0) {
-        // Memisahkan berdasarkan unit kerja dan format ke struktur state
-        const apiT2Raw = finalPersonelData
-          .filter((p: any) => p.unit_kerja?.nama === 'API T2')
-          .map((p: any, idx: number) => ({ id: p.id, nik: p.nik || '', name: toTitleCase(p.nama), phone: p.no_hp || '', jabatan: p.jabatan || '', dbOrder: (p.urutan !== undefined && p.urutan !== null) ? Number(p.urutan) : idx }));
-          
-        const omIasT2Raw = finalPersonelData
-          .filter((p: any) => p.unit_kerja?.nama === 'OM/IAS T2')
-          .map((p: any, idx: number) => ({ id: p.id, nik: p.nik || '', name: toTitleCase(p.nama), phone: p.no_hp || '', jabatan: p.jabatan || '', dbOrder: (p.urutan !== undefined && p.urutan !== null) ? Number(p.urutan) : idx }));
-        
-        // Timpa state lokal dengan data dari Supabase yang diurutkan berdasarkan jabatan
-        if (apiT2Raw.length > 0) get().setDataApiT2(sortPersonelByJabatan(apiT2Raw));
-        if (omIasT2Raw.length > 0) get().setDataOmIasT2(sortPersonelByJabatan(omIasT2Raw));
-      }
+      await get().fetchPersonel().catch((err) => console.warn('Gagal memuat data personel.', err));
 
       // 3. Fetch Master Configs dari Supabase (JSONB)
       const { data: configsData, error: configsError } = await supabase

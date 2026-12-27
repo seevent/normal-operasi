@@ -18,9 +18,26 @@ test('PersonelManager tetap memisahkan unit API dan OM/IAS dengan jabatan dan un
   assert.match(src, /unitName: 'OM\/IAS T2'/);
   assert.match(src, /\['Supervisor', 'Engineer', 'Technician'\]/);
   assert.match(src, /\['Supervisor', 'Teknisi', 'Pembantu Teknisi'\]/);
-  assert.match(src, /setDataApiT2/);
-  assert.match(src, /setDataOmIasT2/);
-  assert.match(src, /savePersonelToSupabase\(rows, unit\.unitName\)/);
+  assert.match(src, /savePersonelToSupabase\(rows, removedIds, unit\.unitName\)/);
+});
+
+test('PersonelManager tidak menulis ke store sebelum database menerima, dan mengunci editor sampai data server termuat', () => {
+  const src = read('src/components/features/personel/PersonelManager.tsx');
+  assert.doesNotMatch(src, /setData(ApiT2|OmIasT2)/);
+  assert.match(src, /if \(!personelLoaded\)/);
+});
+
+test('store: kegagalan simpan diteruskan ke layar dan kolom unit_kerja_id yang tidak ada di database tidak dipakai', () => {
+  const src = read('src/store/useMasterDataStore.ts');
+  assert.doesNotMatch(src, /unit_kerja_id/);
+  assert.doesNotMatch(src, /Failed savePersonelToSupabase/);
+  assert.match(src, /await savePersonel\(supabase, data, removedIds, unitName\)/);
+});
+
+test('PersonelSection: konfirmasi hapus menyebut jumlah jadwal shift', () => {
+  const src = read('src/components/features/personel/PersonelSection.tsx');
+  assert.match(src, /countJadwalShift\(supabase/);
+  assert.match(src, /baris jadwal shift/);
 });
 
 test('PersonelSection: key stabil, tidak menyimpan _k, dan melaporkan kegagalan simpan', () => {
