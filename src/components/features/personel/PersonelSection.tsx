@@ -1,17 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, Loader2, Plus, Save, Trash2, Undo2 } from 'lucide-react';
 import { toTitleCase } from '../../../lib/data/masterData';
+import { countJadwalShift, type PersonelRecord } from '../../../lib/services/personelService';
+import { supabase } from '../../../lib/supabaseClient';
 import { getErrorMessage } from '../../../lib/utils/errorUtils';
 import { sayPet } from '../../../store/useAppStore';
-
-export interface PersonelRecord {
-  id?: number | string;
-  name?: string;
-  phone?: string;
-  nik?: string;
-  jabatan?: string;
-  [extra: string]: unknown;
-}
 
 /** Baris editor: `_k` hanya untuk key React dan tidak pernah ikut disimpan. */
 interface Row {
@@ -28,8 +21,8 @@ export interface PersonelSectionProps {
   jabatanOptions: string[];
   /** Data dari store (sudah terurut menurut jabatan). */
   source: PersonelRecord[];
-  /** Menyimpan ke store lalu ke database, mengembalikan data terbaru dari store; melempar bila gagal. */
-  onSave: (rows: PersonelRecord[]) => Promise<PersonelRecord[]>;
+  /** Menyimpan ke database, mengembalikan data terbaru dari store; melempar bila gagal. */
+  onSave: (rows: PersonelRecord[], removedIds: string[]) => Promise<PersonelRecord[]>;
 }
 
 const ACCENT: Record<Accent, { bar: string; badge: string; addBtn: string; head: string }> = {
@@ -65,6 +58,7 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
 }) => {
   const a = ACCENT[accent];
   const [rows, setRows] = useState<Row[]>(() => toRows(source));
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const rowsRef = useRef(rows);
@@ -72,13 +66,18 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
 
   const dirty = !sameData(rows, source);
 
+  const reset = (list: PersonelRecord[]) => {
+    setRows(toRows(list));
+    setRemovedIds([]);
+  };
+
   // Muat ulang saat data store berubah (mis. sinkron Supabase selesai) — hanya bila editor masih bersih,
   // supaya suntingan yang belum disimpan tidak tertimpa.
   const prevSourceRef = useRef(source);
   useEffect(() => {
     const prev = prevSourceRef.current;
     prevSourceRef.current = source;
-    if (prev !== source && sameData(rowsRef.current, prev)) setRows(toRows(source));
+    if (prev !== source && sameData(rowsRef.current, prev)) reset(source);
   }, [source]);
 
   const patchRow = (k: number, patch: Partial<PersonelRecord>) =>
@@ -93,23 +92,33 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
       return next;
     });
 
-  const remove = (index: number) => {
-    const name = rows[index].data.name?.trim();
-    if (name && !window.confirm(`Hapus ${name} dari daftar ${title}?`)) return;
-    setRows((rs) => rs.filter((_, i) => i !== index));
+  const remove = async ({ _k, data }: Row) => {
+    const name = data.name?.trim();
+    const savedId = source.some((p) => p.id === data.id) ? String(data.id) : null;
+    try {
+      const jadwal = savedId ? await countJadwalShift(supabase, savedId) : 0;
+      const warning = jadwal > 0 ? `\n\n${jadwal} baris jadwal shift miliknya ikut terhapus permanen saat Anda menekan Simpan.` : '';
+      if ((name || savedId) && !window.confirm(`Hapus ${name || 'personel ini'} dari daftar ${title}?${warning}`)) return;
+    } catch (err) {
+      sayPet(`Belum bisa menghapus, jumlah jadwal gagal dibaca: ${getErrorMessage(err)}`, 'error');
+      return;
+    }
+    setRows((rs) => rs.filter((r) => r._k !== _k));
+    if (savedId) setRemovedIds((ids) => [...new Set([...ids, savedId])]);
   };
 
-  const add = () => setRows((rs) => [...rs, ...toRows([{ name: '', phone: '', jabatan: '', nik: '' }])]);
+  // id dibuat di sini supaya simpan yang diulang setelah gagal tidak menggandakan orang yang sama.
+  const add = () => setRows((rs) => [...rs, ...toRows([{ id: crypto.randomUUID(), name: '', phone: '', jabatan: '', nik: '' }])]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      setRows(toRows(await onSave(toRecords(rows))));
+      reset(await onSave(toRecords(rows), removedIds));
       setSavedAt(Date.now());
       sayPet(`Data ${title} tersimpan. Clear!`, 'success');
     } catch (err) {
       console.error('Error saving personel:', err);
-      sayPet(`Gagal menyimpan ${title}: ${getErrorMessage(err)}`, 'error');
+      sayPet(`${title}: ${getErrorMessage(err)}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -171,7 +180,7 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
               </select>
               <input
                 className={fieldClass}
-                placeholder="NIK"
+                placeholder="NIK (wajib)"
                 inputMode="numeric"
                 aria-label={`NIK ${index + 1}`}
                 value={row.data.nik || ''}
@@ -208,7 +217,7 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => remove(index)}
+                onClick={() => remove(row)}
                 aria-label={`Hapus personel ${index + 1}`}
                 className="shrink-0 p-2.5 text-rose-500 bg-rose-50 border border-rose-100 hover:bg-rose-100 rounded-lg"
               >
@@ -232,7 +241,7 @@ export const PersonelSection: React.FC<PersonelSectionProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('Batalkan semua perubahan yang belum disimpan?')) setRows(toRows(source));
+                if (window.confirm('Batalkan semua perubahan yang belum disimpan?')) reset(source);
               }}
               className="px-3.5 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1.5"
             >

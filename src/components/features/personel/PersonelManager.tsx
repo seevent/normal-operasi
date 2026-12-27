@@ -1,6 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { useMasterDataStore } from '../../../store/useMasterDataStore';
-import { PersonelSection, type Accent, type PersonelRecord } from './PersonelSection';
+import type { PersonelRecord } from '../../../lib/services/personelService';
+import { getErrorMessage } from '../../../lib/utils/errorUtils';
+import { sayPet } from '../../../store/useAppStore';
+import { PersonelSection, type Accent } from './PersonelSection';
 
 interface UnitConfig {
   key: 'api' | 'ias';
@@ -38,16 +42,43 @@ const PERSONEL_UNITS: UnitConfig[] = [
 export const PersonelManager: React.FC = () => {
   const dataApiT2 = useMasterDataStore((s) => s.dataApiT2);
   const dataOmIasT2 = useMasterDataStore((s) => s.dataOmIasT2);
-  const setDataApiT2 = useMasterDataStore((s) => s.setDataApiT2);
-  const setDataOmIasT2 = useMasterDataStore((s) => s.setDataOmIasT2);
+  const personelLoaded = useMasterDataStore((s) => s.personelLoaded);
+  const fetchPersonel = useMasterDataStore((s) => s.fetchPersonel);
   const savePersonelToSupabase = useMasterDataStore((s) => s.savePersonelToSupabase);
+  const [loading, setLoading] = useState(false);
 
   const sources: Record<UnitConfig['key'], PersonelRecord[]> = { api: dataApiT2, ias: dataOmIasT2 };
-  const setters: Record<UnitConfig['key'], (d: PersonelRecord[]) => void> = { api: setDataApiT2, ias: setDataOmIasT2 };
   const latest = (key: UnitConfig['key']): PersonelRecord[] => {
     const s = useMasterDataStore.getState();
     return key === 'api' ? s.dataApiT2 : s.dataOmIasT2;
   };
+
+  // Daftar bawaan kode tidak boleh diedit: menyimpannya akan menimpa data asli.
+  if (!personelLoaded) {
+    const reload = async () => {
+      setLoading(true);
+      try {
+        await fetchPersonel();
+      } catch (err) {
+        sayPet(`Gagal memuat data personel: ${getErrorMessage(err)}`, 'error');
+      } finally {
+        setLoading(false);
+      }
+    };
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-6 text-center space-y-3">
+        <p className="text-sm text-slate-600">Data personel belum termuat dari server, jadi belum bisa diubah.</p>
+        <button
+          type="button"
+          onClick={reload}
+          disabled={loading}
+          className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-lg inline-flex items-center gap-1.5"
+        >
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Muat ulang
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -59,9 +90,8 @@ export const PersonelManager: React.FC = () => {
           accent={unit.accent}
           jabatanOptions={unit.jabatan}
           source={sources[unit.key]}
-          onSave={async (rows) => {
-            setters[unit.key](rows);
-            await savePersonelToSupabase(rows, unit.unitName);
+          onSave={async (rows, removedIds) => {
+            await savePersonelToSupabase(rows, removedIds, unit.unitName);
             return latest(unit.key);
           }}
         />

@@ -179,6 +179,8 @@ Satu baris per **pemasangan** generator pada posisi `Vertikal`/`Horizontal` sebu
 | `jabatan` | varchar |  |  |  |
 | `urutan` | integer |  |  | Urutan tampil. |
 
+Diubah dari Data › Personel (`src/lib/services/personelService.ts`). Yang dihapus hanya orang yang dihapus di layar; jadwal shift miliknya ikut terhapus, dan konfirmasinya menyebut jumlah barisnya.
+
 #### `jadwal_shift`
 **UNIQUE** (`personel_id`, `tanggal`): satu personel satu shift per tanggal.
 
