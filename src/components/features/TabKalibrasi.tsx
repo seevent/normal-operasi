@@ -3,6 +3,7 @@ import { Clock, Calendar, MapPin, Trash2, Cpu, Plus, Share2, CheckCircle, FileTe
 import { useAppStore } from '../../store/useAppStore';
 import { validateKalibrasi } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { futureRangeMessage, futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { getValidXRayModels, getValidModels, getGeneralLokasiOptions, getIntersectedLocations, getLokasi2Options } from '../../lib/utils/locationRules';
 import { generateWA_Kalibrasi, formatKalibrasiEntryKegiatanDanCatatan } from '../../lib/utils/waGenerator';
@@ -100,19 +101,12 @@ export const TabKalibrasi: React.FC = () => {
 
   const handleKalibrasiGlobalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (kalibrasiGlobal.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Mulai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
-        return;
-      }
-    }
-    if (name === 'waktuSelesai' && value) {
-      if (kalibrasiGlobal.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai' || name === 'waktuSelesai') {
+      const futureMessage = name === 'waktuMulai'
+        ? futureTimeMessage('Pukul Mulai', kalibrasiGlobal.tanggal, value)
+        : futureTimeMessage('Pukul Selesai', kalibrasiGlobal.tanggal, value, kalibrasiGlobal.waktuMulai);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
@@ -124,21 +118,17 @@ export const TabKalibrasi: React.FC = () => {
       );
     }
     if (name === 'tanggal' && value) {
-      let resetWaktuMulai = false;
-      let resetWaktuSelesai = false;
-      if (value === todayStr) {
-        if (kalibrasiGlobal.waktuMulai && kalibrasiGlobal.waktuMulai > currentTimeStr) resetWaktuMulai = true;
-        if (kalibrasiGlobal.waktuSelesai && kalibrasiGlobal.waktuSelesai > currentTimeStr) resetWaktuSelesai = true;
-        if (resetWaktuMulai || resetWaktuSelesai) {
-          alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
-          setKalibrasiGlobal(prev => ({
-            ...prev,
-            tanggal: value,
-            ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
-            ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
-          }));
-          return;
-        }
+      const resetWaktuMulai = isFutureTime(value, kalibrasiGlobal.waktuMulai);
+      const resetWaktuSelesai = isFutureTime(value, kalibrasiGlobal.waktuSelesai, kalibrasiGlobal.waktuMulai);
+      if (resetWaktuMulai || resetWaktuSelesai) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
+        setKalibrasiGlobal(prev => ({
+          ...prev,
+          tanggal: value,
+          ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
+          ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
+        }));
+        return;
       }
     }
     setKalibrasiGlobal(prev => ({ ...prev, [name]: value }));
@@ -335,11 +325,9 @@ export const TabKalibrasi: React.FC = () => {
       setIsSubmitting(false);
     };
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    if (kalibrasiGlobal.tanggal === todayStr && kalibrasiGlobal.waktuSelesai && kalibrasiGlobal.waktuSelesai > currentTimeStr) {
-      alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    const futureMessage = futureRangeMessage(kalibrasiGlobal.tanggal, kalibrasiGlobal.waktuMulai, kalibrasiGlobal.waktuSelesai);
+    if (futureMessage) {
+      alert(futureMessage);
       unlock();
       return;
     }

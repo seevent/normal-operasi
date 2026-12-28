@@ -1,7 +1,7 @@
 // src/lib/utils/storingPreventiveCopy.ts
 // Bagian murni dari penyalinan foto Storing ke banyak aset Preventive: potong permintaan, ulangi yang gagal sekali, dan pesan ringkas.
 
-import { MAX_COPY_ASSETS } from '../data/preventiveTypes.ts';
+import { MAX_COPY_ASSETS, MAX_PHOTOS_PER_ASSET } from '../data/preventiveTypes.ts';
 import type { CopyItem } from '../data/preventiveTypes.ts';
 
 type Limiter = <T>(task: () => Promise<T>) => Promise<T>;
@@ -9,7 +9,7 @@ const noLimit: Limiter = (task) => task();
 
 /**
  * Salin ke semua aset lewat permintaan berisi paling banyak MAX_COPY_ASSETS aset. Yang gagal dicoba sekali lagi: di server aset
- * yang ternyata sudah tercatat dibalas `skipped`, jadi pengulangan tidak menggandakan foto. Hasil berurutan seperti masukan.
+ * yang ternyata sudah berisi foto itu dibalas `skipped`, jadi pengulangan tidak menggandakan foto. Hasil berurutan seperti masukan.
  */
 export const copyInChunks = async (
   equipmentNumbers: readonly string[],
@@ -53,17 +53,33 @@ export const combineStoringMessages = (messages: ReadonlyArray<StoringMessage | 
   return list.length > 0 ? { text: list.map((m) => m.text).join(' '), tone: list[0].tone } : null;
 };
 
+export interface StoringCopyCounts {
+  saved: number;
+  /** Bagian dari `saved` yang sebelumnya sudah berfoto. */
+  added: number;
+  /** Foto yang sama persis sudah ada di aset itu. */
+  same: number;
+  /** Sudah MAX_PHOTOS_PER_ASSET foto. */
+  full: number;
+  failed: readonly string[];
+}
+
 /** Ringkasan satu peralatan, berapa pun jumlah asetnya. */
-export const storingCopyMessage = (equip: string, result: { saved: number; already: number; failed: readonly string[] }): StoringMessage => {
-  const already = `${result.already} aset sudah berfoto, tidak ditimpa.`;
-  if (result.failed.length > 0) {
+export const storingCopyMessage = (equip: string, r: StoringCopyCounts): StoringMessage => {
+  if (r.failed.length > 0) {
     return {
-      text: `Foto Storing ${equip} gagal masuk ke ${result.failed.length} aset Preventive Daily (${result.failed.join(', ')}), ${result.saved} tersimpan. Buka tab Preventive lalu tekan Retry.`,
+      text: `Foto Storing ${equip} gagal masuk ke ${r.failed.length} aset Preventive Daily (${r.failed.join(', ')}), ${r.saved} tersimpan. Buka tab Preventive lalu tekan Retry.`,
       tone: 'error',
     };
   }
-  if (result.saved === 0) return { text: `Foto Storing ${equip} tidak ditambahkan ke Preventive Daily: ${already}`, tone: 'info' };
-  return { text: `Foto Storing ${equip} masuk ke ${result.saved} aset Preventive Daily.${result.already > 0 ? ` ${already}` : ''}`, tone: 'success' };
+  const notes = [
+    r.same > 0 ? `${r.same} aset sudah punya foto yang sama, tidak digandakan.` : '',
+    r.full > 0 ? `${r.full} aset sudah berisi ${MAX_PHOTOS_PER_ASSET} foto, tidak ditambah.` : '',
+  ].filter(Boolean).join(' ');
+  const tone = r.full > 0 ? 'warning' : r.saved > 0 ? 'success' : 'info';
+  if (r.saved === 0) return { text: `Foto Storing ${equip}: ${notes}`, tone };
+  const added = r.added > 0 ? `, ${r.added} di antaranya sebagai foto tambahan` : '';
+  return { text: `Foto Storing ${equip} masuk ke ${r.saved} aset Preventive Daily${added}.${notes ? ` ${notes}` : ''}`, tone };
 };
 
 /** Foto arsip bisa jatuh ke penyimpanan cadangan Supabase; server hanya menyalin dari Cloudinary. */

@@ -41,7 +41,7 @@ export const confirmPreventiveUpload = createServerFn({ method: 'POST' })
   .validator((data: ConfirmInput) => data)
   .handler(async ({ data }): Promise<ConfirmResult> => confirmUpload(data, serverDeps()));
 
-/** Salin satu foto arsip Storing ke beberapa aset sekaligus (maks. MAX_COPY_ASSETS); aset yang sudah berfoto dilewati. */
+/** Salin satu foto arsip Storing ke beberapa aset sekaligus (maks. MAX_COPY_ASSETS); aset yang sudah berfoto mendapat foto tambahan. */
 export const copyPreventivePhotoFn = createServerFn({ method: 'POST' })
   .validator((data: { period: string; expectedKey: string; sourceUrl: string; equipmentNumbers: string[] }) => data)
   .handler(async ({ data }): Promise<CopyResult> => copyPhotoToAssets(data, serverDeps()));

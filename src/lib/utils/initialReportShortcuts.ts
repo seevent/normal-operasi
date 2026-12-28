@@ -128,9 +128,7 @@ export const getApplicableMitigasiList = (ctx: ShortcutContext): string[] => {
     if (hasDataNetworkLoc) {
       addItem('Koordinasi dengan Unit Data Network.');
     }
-    if (!hasLiftLoc) {
-      addItem('Pecahkan Emergency Breakglass jika diperlukan.');
-    }
+    addItem('Pecahkan Emergency Breakglass jika diperlukan.');
     if (hasLiftLoc) {
       addItem('Koordinasi dengan Teknik Mekanik.');
     } else if (!hasServerLoc && !hasMonitoringLoc) {

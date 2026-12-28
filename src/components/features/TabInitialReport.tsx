@@ -3,6 +3,7 @@ import { Cpu, FileText, MapPin, Clock, Calendar, AlertCircle, Share2, CheckCircl
 import { useAppStore } from '../../store/useAppStore';
 import { validateInitialReport } from '../../lib/utils/formValidation';
 import { reportMissingFields } from '../../lib/utils/missingFields';
+import { futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { useMasterDataStore } from '../../store/useMasterDataStore';
 import { PhotoUploader } from '../shared/PhotoUploader';
 import { getLokasi2Options, getGeneralLokasiOptions } from '../../lib/utils/locationRules';
@@ -137,19 +138,16 @@ export const TabInitialReport: React.FC = () => {
 
   const handleFieldChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (formData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai') {
+      const futureMessage = futureTimeMessage('Pukul', formData.tanggal, value);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
     if (name === 'tanggal' && value) {
-      if (value === todayStr && formData.waktuMulai && formData.waktuMulai > currentTimeStr) {
-        alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
+      if (isFutureTime(value, formData.waktuMulai)) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
         setFormData(prev => ({ ...prev, tanggal: value, waktuMulai: '' }));
         return;
       }

@@ -9,6 +9,7 @@ import { fetchChecklistShiftData, saveChecklistSupervisorDirect } from '../../li
 import { calculateChecklistSummary, getChecklistSummaryTarget, saveChecklistSummary } from '../../lib/services/operationalReportService';
 import { validateChecklist } from '../../lib/utils/formValidation';
 import { reportMissingFields, reportTimeRangeError, warnTimeRange } from '../../lib/utils/missingFields';
+import { futureRangeMessage, futureTimeMessage, isFutureTime, nowLabel } from '../../lib/utils/timeRange';
 import { FieldError, FIELD_ERROR_CLASS } from '../shared/FieldError';
 
 export const TabChecklist: React.FC = () => {
@@ -180,19 +181,12 @@ export const TabChecklist: React.FC = () => {
 
   const handleChecklistChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    if (name === 'waktuMulai' && value) {
-      if (checklistData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Mulai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
-        return;
-      }
-    }
-    if (name === 'waktuSelesai' && value) {
-      if (checklistData.tanggal === todayStr && value > currentTimeStr) {
-        alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    if (name === 'waktuMulai' || name === 'waktuSelesai') {
+      const futureMessage = name === 'waktuMulai'
+        ? futureTimeMessage('Pukul Mulai', checklistData.tanggal, value)
+        : futureTimeMessage('Pukul Selesai', checklistData.tanggal, value, checklistData.waktuMulai);
+      if (futureMessage) {
+        alert(futureMessage);
         return;
       }
     }
@@ -204,21 +198,17 @@ export const TabChecklist: React.FC = () => {
       );
     }
     if (name === 'tanggal' && value) {
-      let resetWaktuMulai = false;
-      let resetWaktuSelesai = false;
-      if (value === todayStr) {
-        if (checklistData.waktuMulai && checklistData.waktuMulai > currentTimeStr) resetWaktuMulai = true;
-        if (checklistData.waktuSelesai && checklistData.waktuSelesai > currentTimeStr) resetWaktuSelesai = true;
-        if (resetWaktuMulai || resetWaktuSelesai) {
-          alert(`Pukul direset karena melebihi waktu saat ini (${currentTimeStr})`);
-          setChecklistData(prev => ({
-            ...prev,
-            tanggal: value,
-            ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
-            ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
-          }));
-          return;
-        }
+      const resetWaktuMulai = isFutureTime(value, checklistData.waktuMulai);
+      const resetWaktuSelesai = isFutureTime(value, checklistData.waktuSelesai, checklistData.waktuMulai);
+      if (resetWaktuMulai || resetWaktuSelesai) {
+        alert(`Pukul direset karena melebihi waktu saat ini (${nowLabel()})`);
+        setChecklistData(prev => ({
+          ...prev,
+          tanggal: value,
+          ...(resetWaktuMulai ? { waktuMulai: '' } : {}),
+          ...(resetWaktuSelesai ? { waktuSelesai: '' } : {})
+        }));
+        return;
       }
     }
     setChecklistData(prev => ({ ...prev, [name]: value }));
@@ -284,11 +274,9 @@ export const TabChecklist: React.FC = () => {
       return;
     }
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    if (checklistData.tanggal === todayStr && checklistData.waktuSelesai && checklistData.waktuSelesai > currentTimeStr) {
-      alert(`Pukul Selesai tidak boleh melebihi waktu saat ini (${currentTimeStr})`);
+    const futureMessage = futureRangeMessage(checklistData.tanggal, checklistData.waktuMulai, checklistData.waktuSelesai);
+    if (futureMessage) {
+      alert(futureMessage);
       return;
     }
     // Simpan ringkasan kesiapan peralatan (serviceability) ke Supabase laporan_checklist secara non-blocking

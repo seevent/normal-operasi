@@ -37,7 +37,7 @@ graph TD
 
 Daftar pustaka dan versi ada di [README.md](README.md#stack). Yang perlu diketahui:
 
-* Semua tab diimpor statis di `App.tsx`. Yang dimuat saat dibutuhkan hanya pustaka besar (html2pdf.js, ExcelJS, JSZip, pdfjs-dist) dan server function.
+* Semua tab diimpor statis di `App.tsx`. Yang dimuat saat dibutuhkan hanya pustaka besar (html2pdf.js, ExcelJS, JSZip, pdfjs-dist). Server function ikut berkas utama lewat impor statis di `App.tsx`: berkas terpisah berganti nama tiap deploy, sehingga halaman yang masih terbuka mendapat 404.
 * Kolase, teks di atas foto, dan tanda tangan memakai Canvas 2D bawaan peramban, tanpa pustaka canvas.
 * `xlsx` (SheetJS) hanya untuk **membaca** Excel; ekspor Excel memakai ExcelJS.
 
@@ -115,6 +115,7 @@ Berkas `*.server.ts` menerima `fetch` dan `env` dari luar agar bisa diuji tanpa 
 * **Jam dinas**: PS 08.00–20.00, M 20.00–08.00 WIB.
 * **Tanggal dan shift awal formulir**: 00.00–09.59 = kemarin, M; 10.00–21.59 = hari ini, PS; 22.00–23.59 = hari ini, M.
 * **Shift tempat log ditampilkan** (`shiftAssignment.ts`): mengikuti pukul mulai. Bila selesai lebih dari 7 jam setelah akhir shift itu, log masuk shift berikutnya.
+* **Pukul tidak boleh melebihi waktu saat ini** (`timeRange.ts`): yang dibandingkan adalah tanggal + pukul, keduanya waktu lokal (jangan `toISOString()`, itu UTC). Mulai ≥ 20.00 dengan selesai < 08.00 berarti selesai pada hari berikutnya.
 * **Simpan ganda**: log identik dalam 10 detik diabaikan.
 * **Kelaikan**: data Checklist dan hasil edit manual disimpan di tabel berbeda; edit manual menang. Lihat [database.md](database.md#33-laporan).
 
@@ -138,7 +139,7 @@ Peramban: kompres ──► tiket bertanda tangan (server) ──► unggah ke C
 
 * Lokasi berkas: `PRIMA/PREVENTIVE/MAINTENANCE/{PERIODE}/{JENIS}/{EquipmentNumber}_{YYYYMMDD}`. Foto kedua dan seterusnya memakai nomor tambahan yang dipilih server.
 * Paling banyak 10 foto per aset per periode; dua foto diproses serentak di perangkat.
-* **Storing → Daily**: peramban mengunggah satu foto arsip per peralatan, server menyalinnya ke tiap aset (maksimal 6 aset per permintaan, foto sumber paling lama 15 menit). Aset yang sudah berfoto dilewati.
+* **Storing → Daily**: peramban mengunggah satu foto arsip per peralatan, server menyalinnya ke tiap aset (maksimal 6 aset per permintaan, foto sumber paling lama 15 menit). Aset yang sudah berfoto mendapat foto tambahan di nomor kosong berikutnya (paling banyak 10); foto yang sama persis (ETag Cloudinary sama) tidak digandakan.
 * **Kalibrasi → Monthly**: foto diunggah lewat jalur Preventive biasa ke aset yang cocok.
 
 ### 5.4. Share WhatsApp (`shareService.ts`, `shareFlow.ts`)

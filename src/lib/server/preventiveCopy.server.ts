@@ -12,6 +12,7 @@ import { buildFolder, buildPublicId, isValidEquipmentNumber, periodKey } from '.
 import {
   callUpstream,
   MAX_VERSION_SKEW_SECONDS,
+  nextFreePhotoIndex,
   PreventiveServerError,
   readConfig,
   recordPhoto,
@@ -28,6 +29,14 @@ interface CopyAssetRow {
   active: boolean;
   location_override: string | null;
 }
+
+interface LoggedPhoto {
+  equipment_number: string;
+  photo_index: number;
+  secure_url: string;
+}
+
+const HEAD_TIMEOUT_MS = 5_000;
 
 const badRequest = (message: string) => new PreventiveServerError('bad_request', message);
 
@@ -46,6 +55,19 @@ const readRows = async <T>(deps: ServerDeps, cfg: Config, path: string): Promise
   const rows: unknown = res.ok ? await res.json().catch(() => null) : null;
   if (!Array.isArray(rows)) throw new PreventiveServerError('upstream', 'Daftar peralatan tidak dapat dibaca. Coba lagi.');
   return rows as T[];
+};
+
+/**
+ * Sidik isi foto di CDN Cloudinary: ETag foto tanpa transformasi adalah MD5 berkasnya, dan salinan dari URL identik dengan sumbernya
+ * (diperiksa pada foto produksi 28 Des 2026). null bila tidak terbaca.
+ */
+const photoEtag = async (deps: ServerDeps, url: string): Promise<string | null> => {
+  try {
+    const res = await deps.fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(HEAD_TIMEOUT_MS) });
+    return res.ok ? res.headers.get('etag') : null;
+  } catch {
+    return null;
+  }
 };
 
 const rejectReason = (row: CopyAssetRow | undefined, period: PreventivePeriod): string | null => {
@@ -80,18 +102,30 @@ export const copyPhotoToAssets = async (
   const inList = `equipment_number=in.(${equipmentNumbers.join(',')})`;
   const [assets, logged] = await Promise.all([
     readRows<CopyAssetRow>(deps, cfg, `prima_assets?${inList}&select=equipment_number,asset_type,periods,active,location_override`),
-    readRows<{ equipment_number: string }>(deps, cfg, `preventive_photo_log?period=eq.${period}&period_key=eq.${key}&${inList}&select=equipment_number`),
+    readRows<LoggedPhoto>(deps, cfg, `preventive_photo_log?period=eq.${period}&period_key=eq.${key}&${inList}&select=equipment_number,photo_index,secure_url`),
   ]);
   const byNumber = new Map(assets.map((a) => [a.equipment_number, a]));
-  const hasPhoto = new Set(logged.map((r) => r.equipment_number));
+  const sourceEtag = logged.length > 0 ? photoEtag(deps, sourceUrl) : Promise.resolve(null);
+
+  /**
+   * Foto yang sama persis tidak ditambahkan lagi: klien mengulang permintaan yang balasannya hilang, dan laporan bisa dikirim dua kali.
+   * Bila tidak bisa diperiksa, foto tetap ditambahkan: foto kembar bisa dihapus, foto yang tidak masuk tidak ketahuan.
+   */
+  const hasSamePhoto = async (photos: readonly LoggedPhoto[]): Promise<boolean> => {
+    if (photos.length === 0) return false;
+    const [source, ...existing] = await Promise.all([sourceEtag, ...photos.map((p) => photoEtag(deps, p.secure_url))]);
+    return source !== null && existing.includes(source);
+  };
 
   const copyOne = async (equipmentNumber: string): Promise<CopyItem> => {
-    if (hasPhoto.has(equipmentNumber)) return { equipmentNumber, status: 'skipped' };
     const row = byNumber.get(equipmentNumber);
     const reason = rejectReason(row, period);
     if (!row || reason) return { equipmentNumber, status: 'failed', error: reason ?? '' };
+    const photos = logged.filter((p) => p.equipment_number === equipmentNumber);
+    if (await hasSamePhoto(photos)) return { equipmentNumber, status: 'skipped', reason: 'same' };
+    const photoIndex = nextFreePhotoIndex(photos.map((p) => Number(p.photo_index)));
+    if (photoIndex === null) return { equipmentNumber, status: 'skipped', reason: 'full' };
     try {
-      const photoIndex = 1;
       const publicId = buildPublicId(period, row.asset_type, equipmentNumber, key, photoIndex);
       const assetFolder = buildFolder(period, row.asset_type);
       const form = new FormData();
