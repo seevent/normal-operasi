@@ -250,7 +250,13 @@ export const TabStoring: React.FC = () => {
         // Peralatan yang memang tidak punya aset Preventive (mis. ATRS) tidak perlu dikabarkan.
         return !res.plan || res.plan.assets.length > 0 ? { text: `Foto Storing ${equip} tidak dikirim ke Preventive: ${res.skipped}`, tone: 'warning' } : null;
       }
-      return storingCopyMessage(equip, { saved: res.saved.length, already: res.already.length, failed: res.failed.map(assetPlaceLabel) });
+      return storingCopyMessage(equip, {
+        saved: res.saved.length,
+        added: res.added.length,
+        same: res.same.length,
+        full: res.full.length,
+        failed: res.failed.map(assetPlaceLabel),
+      });
     } catch (err) {
       console.error(`Gagal mengirim foto Storing ${equip} ke Preventive:`, err);
       return { text: `Foto Storing ${equip} gagal dikirim ke Preventive.`, tone: 'error' };

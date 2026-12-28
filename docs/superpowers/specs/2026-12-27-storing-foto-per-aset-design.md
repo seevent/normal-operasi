@@ -15,7 +15,8 @@ seterusnya. Yang tidak dilaporkan tetap "Belum".
 3. Access Control Breakdown & Lift: satu foto kumpulan masuk ke semua tempat yang dicentang. Tombol "Pilih semua Breakdown & Lift (n)"
    mencentang semua tempat anggota group itu. Daftarnya dibaca dari keanggotaan group di database; Lift Difable E ikut sendiri begitu
    asetnya aktif dan tidak di gudang.
-4. Aset yang sudah punya foto sendiri pada periode Daily berjalan tidak ditimpa dan tidak ditambah.
+4. Aset yang sudah punya foto sendiri pada periode Daily berjalan mendapat foto tambahan di nomor kosong berikutnya (paling banyak 10);
+   foto lamanya tidak ditimpa. (Diubah pengguna 28 Des 2026; semula tidak ditambah.)
 5. Storing tidak lagi mengirim foto group. Foto group manual di tab Preventive tetap ada.
 6. Hanya Daily. Video dan aset gudang tidak ikut. Format WhatsApp dan `laporan_operasional` tidak berubah.
 
@@ -32,7 +33,8 @@ seterusnya. Yang tidak dilaporkan tetap "Belum".
 - Sumber hanya URL Cloudinary milik cloud sendiri, folder `SSES_T2_Dokumentasi/Storing`, versi paling lama 15 menit.
 - Paling banyak 6 aset per permintaan (batas fungsi sinkron Netlify 60 detik).
 - Periode Daily dihitung server dan harus sama dengan yang dituju klien.
-- Hasil per aset: `saved` / `skipped` (sudah berfoto) / `failed`. Satu aset gagal tidak menggagalkan yang lain.
+- Hasil per aset: `saved` / `skipped` (foto yang sama persis sudah ada, atau sudah 10 foto) / `failed`. Foto sama dikenali dari ETag
+  Cloudinary, supaya percobaan ulang dan laporan yang dikirim dua kali tidak menggandakan foto. Satu aset gagal tidak menggagalkan yang lain.
 
 ## Gagal
 

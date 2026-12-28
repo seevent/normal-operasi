@@ -16,6 +16,18 @@ import { groupRowId } from '../lib/utils/preventiveGroups';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
+export interface ArchiveCopyResult {
+  saved: PreventiveAsset[];
+  /** Bagian dari `saved` yang sebelumnya sudah berfoto pada periode ini. */
+  added: PreventiveAsset[];
+  /** Foto yang sama persis sudah ada, tidak digandakan. */
+  same: PreventiveAsset[];
+  /** Batas foto per aset tercapai. */
+  full: PreventiveAsset[];
+  /** Gagal; bisa di-Retry dari tab Preventive. */
+  failed: PreventiveAsset[];
+}
+
 interface PreventiveState {
   assets: PreventiveAsset[];
   /** Group asset (preventive_groups); kosong bila belum ada atau gagal dimuat. */
@@ -34,14 +46,14 @@ interface PreventiveState {
   upload: (period: PreventivePeriod, asset: PreventiveAsset, file: Blob) => Promise<void>;
   /**
    * Salin satu foto arsip (sudah/sedang diunggah ke Cloudinary) ke banyak aset lewat server. Aset yang sudah berfoto pada periode ini
-   * dilewati. Yang gagal berstatus "gagal" dan bisa di-Retry dari baris asetnya. Tanpa pesan maskot: pemanggil memberi satu ringkasan.
+   * mendapat foto tambahan. Yang gagal berstatus "gagal" dan bisa di-Retry dari baris asetnya. Tanpa pesan maskot: pemanggil memberi satu ringkasan.
    */
   copyFromArchive: (
     period: PreventivePeriod,
     assets: readonly PreventiveAsset[],
     photo: Blob,
     archiveUrl: Promise<string | null>,
-  ) => Promise<{ saved: PreventiveAsset[]; already: PreventiveAsset[]; failed: PreventiveAsset[] }>;
+  ) => Promise<ArchiveCopyResult>;
   /** false bila berkasnya sudah tidak ada di memori (mis. halaman dimuat ulang): UI lalu meminta foto lagi. */
   retry: (period: PreventivePeriod, asset: PreventiveAsset) => Promise<boolean>;
   /** Hapus foto (nomor foto = SavedPhoto.index) dari peralatan pada periode berjalan. true bila semua yang dipilih terhapus. Wajib login. */
@@ -60,6 +72,8 @@ let refreshInFlight: Promise<void> | null = null;
 const limitUploads = createLimiter(2);
 /** Permintaan salin foto ringan bagi ponsel (hanya URL), tetapi tiap permintaan mengunggah beberapa foto di server. */
 const limitCopies = createLimiter(3);
+/** Batas tunggu unggahan lain pada aset yang sama sebelum menyalin foto Storing ke sana. */
+const BUSY_WAIT_MS = 60_000;
 
 /**
  * Status satu baris. Untuk aset anggota group asset (`groupId`), foto group periode berjalan juga menjadikannya
@@ -190,13 +204,16 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
 
   copyFromArchive: async (period, assets, photo, archiveUrl) => {
     const { keys } = get();
-    if (!keys) return { saved: [], already: [], failed: [...assets] };
+    if (!keys) return { saved: [], added: [], same: [], full: [], failed: [...assets] };
     const startKey = keys[period];
     const keyOf = (a: PreventiveAsset) => rowKey(period, a.equipmentNumber);
-    const isTaken = (a: PreventiveAsset) => get().saved[keyOf(a)]?.periodKey === startKey || get().locals[keyOf(a)]?.status === 'uploading';
-    const already = assets.filter(isTaken);
-    const targets = assets.filter((a) => !already.includes(a));
-    if (targets.length === 0) return { saved: [], already, failed: [] };
+    const targets = [...assets];
+    // Nomor foto dipilih server dari log: dua unggahan serentak ke aset yang sama bisa mendapat nomor yang sama dan saling menimpa.
+    const waitUntil = Date.now() + BUSY_WAIT_MS;
+    while (targets.some((a) => get().locals[keyOf(a)]?.status === 'uploading') && Date.now() < waitUntil) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const hadPhoto = new Set(targets.filter((a) => get().saved[keyOf(a)]?.periodKey === startKey).map((a) => a.equipmentNumber));
 
     for (const a of targets) pendingFiles.set(keyOf(a), photo);
     set((s) => ({ locals: { ...s.locals, ...Object.fromEntries(targets.map((a) => [keyOf(a), { status: 'uploading' as const, periodKey: startKey }])) } }));
@@ -226,7 +243,8 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
         const k = keyOf(a);
         const item = byNumber.get(a.equipmentNumber);
         if (item?.status === 'failed') {
-          locals[k] = { status: 'failed', periodKey: startKey, error: item.error };
+          const error = hadPhoto.has(a.equipmentNumber) ? `${item.error} Foto yang sudah tersimpan tetap aman.` : item.error;
+          locals[k] = { status: 'failed', periodKey: startKey, error };
           continue;
         }
         delete locals[k];
@@ -238,12 +256,21 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
       }
       return { locals, saved };
     });
-    const skipped = targets.filter((a) => statusOfItem(a) === 'skipped');
-    // Fotonya diunggah perangkat lain: muat ulang log agar tampil di sini.
-    if (skipped.length > 0) void get().refresh();
+    const skippedFor = (reason: 'same' | 'full') =>
+      targets.filter((a) => {
+        const item = byNumber.get(a.equipmentNumber);
+        return item?.status === 'skipped' && item.reason === reason;
+      });
+    const saved = targets.filter((a) => statusOfItem(a) === 'saved');
+    const same = skippedFor('same');
+    const full = skippedFor('full');
+    // Fotonya mungkin tercatat lewat perangkat lain atau permintaan yang balasannya hilang: muat ulang log agar tampil di sini.
+    if (same.length + full.length > 0) void get().refresh();
     return {
-      saved: targets.filter((a) => statusOfItem(a) === 'saved'),
-      already: [...already, ...skipped],
+      saved,
+      added: saved.filter((a) => hadPhoto.has(a.equipmentNumber)),
+      same,
+      full,
       failed: targets.filter((a) => statusOfItem(a) === 'failed'),
     };
   },

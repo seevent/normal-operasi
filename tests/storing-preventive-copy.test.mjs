@@ -40,16 +40,19 @@ test('tersimpan di server tetapi balasannya hilang: percobaan ulang membalas ski
   let first = true;
   const r = await copyInChunks(nums(2), async (list) => {
     if (first) { first = false; throw new Error('putus'); }
-    return list.map((equipmentNumber) => ({ equipmentNumber, status: 'skipped' }));
+    return list.map((equipmentNumber) => ({ equipmentNumber, status: 'skipped', reason: 'same' }));
   });
   assert.deepEqual(r.map((x) => x.status), ['skipped', 'skipped']);
 });
 
 test('pesan ringkas: satu per peralatan', () => {
-  assert.deepEqual(storingCopyMessage('X-Ray', { saved: 5, already: 0, failed: [] }), { text: 'Foto Storing X-Ray masuk ke 5 aset Preventive Daily.', tone: 'success' });
-  assert.deepEqual(storingCopyMessage('X-Ray', { saved: 3, already: 2, failed: [] }), { text: 'Foto Storing X-Ray masuk ke 3 aset Preventive Daily. 2 aset sudah berfoto, tidak ditimpa.', tone: 'success' });
-  assert.deepEqual(storingCopyMessage('WTMD', { saved: 0, already: 3, failed: [] }), { text: 'Foto Storing WTMD tidak ditambahkan ke Preventive Daily: 3 aset sudah berfoto, tidak ditimpa.', tone: 'info' });
-  assert.deepEqual(storingCopyMessage('WTMD', { saved: 2, already: 0, failed: ['PSCP 2D No.4'] }), { text: 'Foto Storing WTMD gagal masuk ke 1 aset Preventive Daily (PSCP 2D No.4), 2 tersimpan. Buka tab Preventive lalu tekan Retry.', tone: 'error' });
+  const m = (over) => storingCopyMessage('X-Ray', { saved: 0, added: 0, same: 0, full: 0, failed: [], ...over });
+  assert.deepEqual(m({ saved: 5 }), { text: 'Foto Storing X-Ray masuk ke 5 aset Preventive Daily.', tone: 'success' });
+  assert.deepEqual(m({ saved: 5, added: 2 }), { text: 'Foto Storing X-Ray masuk ke 5 aset Preventive Daily, 2 di antaranya sebagai foto tambahan.', tone: 'success' });
+  assert.deepEqual(m({ saved: 3, same: 2 }), { text: 'Foto Storing X-Ray masuk ke 3 aset Preventive Daily. 2 aset sudah punya foto yang sama, tidak digandakan.', tone: 'success' });
+  assert.deepEqual(m({ same: 3 }), { text: 'Foto Storing X-Ray: 3 aset sudah punya foto yang sama, tidak digandakan.', tone: 'info' });
+  assert.deepEqual(m({ saved: 1, full: 1 }), { text: 'Foto Storing X-Ray masuk ke 1 aset Preventive Daily. 1 aset sudah berisi 10 foto, tidak ditambah.', tone: 'warning' });
+  assert.deepEqual(m({ saved: 2, failed: ['PSCP 2D No.4'] }), { text: 'Foto Storing X-Ray gagal masuk ke 1 aset Preventive Daily (PSCP 2D No.4), 2 tersimpan. Buka tab Preventive lalu tekan Retry.', tone: 'error' });
 });
 
 test('foto di penyimpanan cadangan Supabase tidak dikirim ke server untuk disalin', () => {

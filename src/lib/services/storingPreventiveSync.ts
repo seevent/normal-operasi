@@ -1,23 +1,18 @@
 // src/lib/services/storingPreventiveSync.ts
 // Foto tiap peralatan di laporan Storing -> foto setiap aset Preventive DAILY yang jenis dan lokasinya cocok.
-// Browser mengunggah satu foto arsip; server menyalinnya ke tiap aset (preventiveCopy.server.ts). Aset yang sudah punya foto sendiri
-// pada periode berjalan tidak ditimpa. Yang gagal ditandai di tab Preventive dengan tombol Retry, sama seperti unggahan manual.
+// Browser mengunggah satu foto arsip; server menyalinnya ke tiap aset (preventiveCopy.server.ts). Aset yang sudah berfoto pada
+// periode berjalan mendapat foto tambahan; foto lamanya tidak ditimpa. Yang gagal ditandai di tab Preventive dengan tombol Retry, sama seperti unggahan manual.
 
 import { usePreventiveStore } from '../../store/usePreventiveStore';
-import type { PreventiveAsset } from '../utils/preventiveGrouping';
+import type { ArchiveCopyResult } from '../../store/usePreventiveStore';
 import type { PenempatanLike } from '../utils/kalibrasiPreventiveMatch';
 import { planStoringAssets, storingDailyKey } from '../utils/storingPreventiveAssets';
 import type { StoringFormLike, StoringAssetPlan } from '../utils/storingPreventiveAssets';
 
-export interface StoringPreventiveResult {
+export interface StoringPreventiveResult extends ArchiveCopyResult {
   /** Alasan tidak ada yang dikirim; null bila pengiriman dijalankan. */
   skipped: string | null;
   plan: StoringAssetPlan | null;
-  saved: PreventiveAsset[];
-  /** Sudah berfoto pada periode ini, tidak ditimpa. */
-  already: PreventiveAsset[];
-  /** Gagal; bisa di-Retry dari tab Preventive. */
-  failed: PreventiveAsset[];
 }
 
 interface SyncInput {
@@ -35,7 +30,7 @@ interface SyncInput {
 }
 
 export async function sendStoringPhotoToPreventive(input: SyncInput): Promise<StoringPreventiveResult> {
-  const empty = (skipped: string, plan: StoringAssetPlan | null = null): StoringPreventiveResult => ({ skipped, plan, saved: [], already: [], failed: [] });
+  const empty = (skipped: string, plan: StoringAssetPlan | null = null): StoringPreventiveResult => ({ skipped, plan, saved: [], added: [], same: [], full: [], failed: [] });
 
   const store = usePreventiveStore.getState();
   await store.refresh({ reloadAssets: store.assets.length === 0 });

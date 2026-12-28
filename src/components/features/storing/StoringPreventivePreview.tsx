@@ -4,6 +4,7 @@ import { ClipboardCheck, AlertCircle } from 'lucide-react';
 import { usePreventiveStore } from '../../../store/usePreventiveStore';
 import { useMasterDataStore } from '../../../store/useMasterDataStore';
 import { assetPlaceLabel } from '../../../lib/utils/kalibrasiPreventiveMatch';
+import { MAX_PHOTOS_PER_ASSET } from '../../../lib/data/preventiveTypes';
 import { planStoringAssets } from '../../../lib/utils/storingPreventiveAssets';
 import type { StoringFormLike } from '../../../lib/utils/storingPreventiveAssets';
 
@@ -58,7 +59,7 @@ export const StoringPreventivePreview: React.FC<{ form: StoringFormLike; hasPhot
               ))}
             </ul>
           </div>
-          <p className="text-emerald-900">Hanya peralatan di daftar ini yang menjadi Tersimpan. Aset yang sudah berfoto hari ini tidak ditimpa.</p>
+          <p className="text-emerald-900">Hanya peralatan di daftar ini yang menjadi Tersimpan. Aset yang sudah berfoto hari ini mendapat foto tambahan (maks. {MAX_PHOTOS_PER_ASSET}); foto lamanya tetap ada.</p>
         </>
       )}
       {plan.warehouse.length > 0 && (

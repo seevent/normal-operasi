@@ -22,10 +22,16 @@ const cloudOk = (form, over = {}) => {
   return json({ public_id: id, asset_folder: form.get('asset_folder'), version: TS + 1, format: 'jpg', width: 1280, height: 960, bytes: 240000,
     secure_url: `https://res.cloudinary.com/wha6e7fj/image/upload/v${TS + 1}/${id.replaceAll(' ', '%20')}.jpg`, ...over });
 };
-function fake({ assets = [row(1), row(2), row(3)], log = [], cloud = cloudOk, rpc = () => json({}) } = {}) {
-  const calls = { upload: [], rpc: [], db: [] };
+function fake({ assets = [row(1), row(2), row(3)], log = [], cloud = cloudOk, rpc = () => json({}), etags = {} } = {}) {
+  const calls = { upload: [], rpc: [], db: [], head: [] };
   const fetch = async (url, init = {}) => {
     const u = String(url);
+    if (init.method === 'HEAD') {
+      calls.head.push(u);
+      const etag = etags[u];
+      if (etag instanceof Error) throw etag;
+      return new Response(null, etag ? { status: 200, headers: { etag } } : { status: 404 });
+    }
     if (u.includes('/rest/v1/prima_assets')) { calls.db.push(u); return json(assets); }
     if (u.includes('/rest/v1/preventive_photo_log')) { calls.db.push(u); return json(log); }
     if (u === 'https://api.cloudinary.com/v1_1/wha6e7fj/image/upload') { calls.upload.push(init.body); return cloud(init.body); }
@@ -63,12 +69,42 @@ test('satu foto disalin ke tiap aset dengan public_id masing-masing lalu dicatat
   assert.ok(!JSON.stringify(r).includes(SECRET));
 });
 
-test('aset yang sudah berfoto dilewati, tidak ditimpa', async () => {
-  const f = fake({ log: [{ equipment_number: EQ(2) }] });
+const OLD = (n, i = 1) => `https://res.cloudinary.com/wha6e7fj/image/upload/v${TS - 3600}/lama/${EQ(n)}${i > 1 ? `_${i}` : ''}.jpg`;
+const logRow = (n, i = 1) => ({ equipment_number: EQ(n), photo_index: i, secure_url: OLD(n, i) });
+
+test('aset yang sudah berfoto mendapat foto tambahan di nomor kosong berikutnya; foto lama tidak ditimpa', async () => {
+  const f = fake({ log: [logRow(2), logRow(3, 1), logRow(3, 3)], etags: { [SRC]: '"baru"', [OLD(2)]: '"lama"', [OLD(3)]: '"lama"', [OLD(3, 3)]: '"lama3"' } });
   const r = await copyPhotoToAssets(input(), f.deps);
-  assert.deepEqual(r.results.map((x) => x.status), ['saved', 'skipped', 'saved']);
+  assert.deepEqual(r.results.map((x) => [x.status, x.photoIndex]), [['saved', 1], ['saved', 2], ['saved', 2]]);
+  assert.deepEqual(f.calls.upload.map((x) => x.get('public_id')).sort(), [`${FOLDER}/${EQ(1)}_20261227`, `${FOLDER}/${EQ(2)}_20261227_2`, `${FOLDER}/${EQ(3)}_20261227_2`]);
+  assert.deepEqual(f.calls.rpc.map((b) => [b.p_equipment, b.p_index]).sort(), [[EQ(1), 1], [EQ(2), 2], [EQ(3), 2]]);
+});
+
+test('foto yang sama persis tidak digandakan: percobaan ulang setelah balasan hilang, atau laporan yang dikirim dua kali', async () => {
+  const f = fake({ log: [logRow(1), logRow(2), logRow(2, 2)], etags: { [SRC]: '"baru"', [OLD(1)]: '"lama"', [OLD(2)]: '"lama"', [OLD(2, 2)]: '"baru"' } });
+  const r = await copyPhotoToAssets(input(), f.deps);
+  assert.deepEqual(r.results.map((x) => [x.status, x.reason]), [['saved', undefined], ['skipped', 'same'], ['saved', undefined]]);
   assert.equal(f.calls.upload.length, 2);
-  assert.equal(f.calls.rpc.length, 2);
+});
+
+test('foto lama yang tidak bisa diperiksa tidak menghalangi penambahan', async () => {
+  for (const etags of [{}, { [SRC]: '"baru"' }, { [SRC]: '"baru"', [OLD(1)]: new TypeError('putus') }, { [SRC]: new TypeError('putus'), [OLD(1)]: '"lama"' }]) {
+    const r = await copyPhotoToAssets(input({ equipmentNumbers: [EQ(1)] }), fake({ log: [logRow(1)], etags }).deps);
+    assert.deepEqual(r.results.map((x) => [x.status, x.photoIndex]), [['saved', 2]]);
+  }
+});
+
+test('aset yang sudah 10 foto tidak ditambah', async () => {
+  const f = fake({ log: Array.from({ length: 10 }, (_, i) => logRow(1, i + 1)) });
+  const r = await copyPhotoToAssets(input(), f.deps);
+  assert.deepEqual(r.results.map((x) => [x.status, x.reason]), [['skipped', 'full'], ['saved', undefined], ['saved', undefined]]);
+  assert.equal(f.calls.upload.length, 2);
+});
+
+test('tanpa foto lama, tidak ada pemeriksaan tambahan', async () => {
+  const f = fake();
+  await copyPhotoToAssets(input(), f.deps);
+  assert.equal(f.calls.head.length, 0);
 });
 
 test('satu aset gagal tidak menggagalkan yang lain', async () => {
