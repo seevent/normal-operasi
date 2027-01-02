@@ -9,6 +9,8 @@ interface Props {
   subtitle?: string;
   /** Teks kecil di kiri bawah, mis. waktu unggah. */
   caption?: string;
+  /** Tombol tambahan di kanan bawah, di samping "Buka di tab baru". */
+  action?: React.ReactNode;
   onClose: () => void;
 }
 
@@ -17,7 +19,7 @@ interface Props {
  * Dirender lewat portal ke <body> agar tidak terpotong oleh kartu/kontainer ber-transform di atasnya.
  * Tutup: tombol X, ketuk latar gelap, atau tombol Escape.
  */
-export const PhotoLightbox: React.FC<Props> = ({ url, title, subtitle, caption, onClose }) => {
+export const PhotoLightbox: React.FC<Props> = ({ url, title, subtitle, caption, action, onClose }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -63,17 +65,20 @@ export const PhotoLightbox: React.FC<Props> = ({ url, title, subtitle, caption, 
           <img src={url} alt={`Foto ${title}`} className="max-w-full max-h-[65vh] object-contain rounded-lg shadow-sm" />
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <span className="text-xs text-slate-500 font-medium">{caption}</span>
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            Buka di tab baru
-          </a>
+          <div className="ml-auto flex items-center gap-2">
+            {action}
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              Buka di tab baru
+            </a>
+          </div>
         </div>
       </div>
     </div>,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { combineStoringMessages, copyInChunks, isCloudinaryImageUrl, storingCopyMessage } from '../src/lib/utils/storingPreventiveCopy.ts';
+import { combineStoringMessages, copyInChunks, kalibrasiCopyMessage, isCloudinaryImageUrl, storingCopyMessage } from '../src/lib/utils/storingPreventiveCopy.ts';
 
 const nums = (n) => Array.from({ length: n }, (_, i) => `ESE0110000${String(10000 + i)}`);
 const saved = (equipmentNumber) => ({ equipmentNumber, status: 'saved', photoIndex: 1, version: 1, secureUrl: 'https://x' });
@@ -43,6 +43,31 @@ test('tersimpan di server tetapi balasannya hilang: percobaan ulang membalas ski
     return list.map((equipmentNumber) => ({ equipmentNumber, status: 'skipped', reason: 'same' }));
   });
   assert.deepEqual(r.map((x) => x.status), ['skipped', 'skipped']);
+});
+
+test('koneksi putus beberapa kali: diulang sampai berhasil, dengan jeda sebelum tiap pengulangan', async () => {
+  const waits = [];
+  let calls = 0;
+  const r = await copyInChunks(nums(2), async (list) => {
+    calls += 1;
+    if (calls <= 2) throw new TypeError('Failed to fetch');
+    return list.map(saved);
+  }, undefined, { attempts: 4, beforeRetry: async (n) => { waits.push([n, calls]); } });
+  assert.deepEqual(r.map((x) => x.status), ['saved', 'saved']);
+  assert.deepEqual(waits, [[1, 1], [2, 2]]);
+});
+
+test('batas pengulangan tercapai: tetap dilaporkan gagal', async () => {
+  let calls = 0;
+  const r = await copyInChunks(nums(1), async () => { calls += 1; throw new Error('putus'); }, undefined, { attempts: 4, beforeRetry: async () => {} });
+  assert.equal(calls, 4);
+  assert.deepEqual(r.map((x) => [x.status, x.error]), [['failed', 'putus']]);
+});
+
+test('pesan Kalibrasi menyebut Monthly', () => {
+  const m = (over) => kalibrasiCopyMessage({ saved: 0, added: 0, same: 0, full: 0, failed: [], ...over });
+  assert.deepEqual(m({ saved: 3 }), { text: 'Foto kalibrasi masuk ke 3 aset Preventive Monthly.', tone: 'success' });
+  assert.deepEqual(m({ saved: 1, failed: ['X-Ray Kabin PSCP D No.1'] }), { text: 'Foto kalibrasi gagal masuk ke 1 aset Preventive Monthly (X-Ray Kabin PSCP D No.1), 1 tersimpan. Buka tab Preventive lalu tekan Retry.', tone: 'error' });
 });
 
 test('pesan ringkas: satu per peralatan', () => {

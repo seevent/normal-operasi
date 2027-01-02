@@ -20,6 +20,7 @@ import type { KalibrasiAttachmentSlot, KalibrasiAttachmentState } from '../../li
 import { usePreventiveStore } from '../../store/usePreventiveStore';
 import { sayPet } from '../../store/useAppStore';
 import { sendKalibrasiPhotosToPreventive } from '../../lib/services/kalibrasiPreventiveSync';
+import { isCloudinaryImageUrl, kalibrasiCopyMessage } from '../../lib/utils/storingPreventiveCopy';
 
 export const TabKalibrasi: React.FC = () => {
   const { isCopied, setIsCopied } = useAppStore();
@@ -376,12 +377,15 @@ export const TabKalibrasi: React.FC = () => {
     (async () => {
       // URL foto per entri: log tiap lokasi hanya memuat foto lampiran lokasi itu.
       const urlsByEntry = new Map<unknown, string[]>();
+      // Foto arsip yang sama disalin server ke Preventive Monthly.
+      const urlByFile = new Map<File, string>();
       for (const p of prepared) {
         for (const file of imagesOf(p.files)) {
           try {
             const res = await uploadPhotoToCloudinary(file, undefined, { category: 'Kalibrasi' });
             if (res && res.status === 'success' && res.url) {
               urlsByEntry.set(p.entry.id, [...(urlsByEntry.get(p.entry.id) ?? []), res.url]);
+              urlByFile.set(file, res.url);
             } else if (res && res.status === 'error') {
               console.error("Upload foto kalibrasi gagal:", res.message);
             }
@@ -426,17 +430,29 @@ export const TabKalibrasi: React.FC = () => {
       // Foto tiap lampiran -> foto Preventive MONTHLY hanya untuk aset peralatan (dan lokasi Access Control) lampiran itu.
       try {
         const res = await sendKalibrasiPhotosToPreventive({
-          jobs: prepared.map(p => ({ entry: p.entry, slot: p.slot, files: imagesOf(p.files) })),
+          jobs: prepared.map(p => ({
+            entry: p.entry,
+            slot: p.slot,
+            files: imagesOf(p.files).map(photo => {
+              const url = urlByFile.get(photo);
+              return { photo, archiveUrl: isCloudinaryImageUrl(url) ? url : null };
+            }),
+          })),
           penempatan: useMasterDataStore.getState().penempatanData || [],
           tanggal: kalibrasiGlobal.tanggal,
           jam: kalibrasiGlobal.waktuSelesai || kalibrasiGlobal.waktuMulai,
         });
         if (res.skipped) {
           if (res.assets.length > 0 || res.unmatched.length > 0) sayPet(`Foto kalibrasi tidak dikirim ke Preventive: ${res.skipped}`, 'warning');
-        } else if (res.failed > 0) {
-          sayPet(`Preventive Monthly: ${res.saved} foto tersimpan, ${res.failed} gagal. Ulangi dari tab Preventive (tombol Retry).`, 'error');
         } else {
-          sayPet(`Foto kalibrasi tersimpan di Preventive Monthly untuk ${res.assets.length} aset.`, 'success');
+          const message = kalibrasiCopyMessage({
+            saved: res.saved.length,
+            added: res.added.length,
+            same: res.same.length,
+            full: res.full.length,
+            failed: res.failed.map(a => a.name),
+          });
+          sayPet(message.text, message.tone);
         }
       } catch (err) {
         console.error('Gagal mengirim foto kalibrasi ke Preventive:', err);

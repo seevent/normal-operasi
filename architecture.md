@@ -139,8 +139,8 @@ Peramban: kompres ──► tiket bertanda tangan (server) ──► unggah ke C
 
 * Lokasi berkas: `PRIMA/PREVENTIVE/MAINTENANCE/{PERIODE}/{JENIS}/{EquipmentNumber}_{YYYYMMDD}`. Foto kedua dan seterusnya memakai nomor tambahan yang dipilih server.
 * Paling banyak 10 foto per aset per periode; dua foto diproses serentak di perangkat.
-* **Storing → Daily**: peramban mengunggah satu foto arsip per peralatan, server menyalinnya ke tiap aset (maksimal 6 aset per permintaan, foto sumber paling lama 15 menit). Aset yang sudah berfoto mendapat foto tambahan di nomor kosong berikutnya (paling banyak 10); foto yang sama persis (ETag Cloudinary sama) tidak digandakan.
-* **Kalibrasi → Monthly**: foto diunggah lewat jalur Preventive biasa ke aset yang cocok.
+* **Storing → Daily**: peramban mengunggah satu foto arsip per peralatan, server menyalinnya ke tiap aset (maksimal 6 aset per permintaan, foto sumber paling lama 6 jam). Aset yang sudah berfoto mendapat foto tambahan di nomor kosong berikutnya (paling banyak 10); foto yang sama persis (ETag Cloudinary sama) tidak digandakan.
+* **Kalibrasi → Monthly**: foto diunggah sekali ke arsip, lalu server menyalinnya ke aset yang cocok. Permintaan yang terputus (mis. saat berpindah ke WhatsApp) diulang sampai 3 kali setelah halaman terlihat lagi; foto tanpa arsip Cloudinary diunggah lewat jalur Preventive biasa.
 
 ### 5.4. Share WhatsApp (`shareService.ts`, `shareFlow.ts`)
 
@@ -169,7 +169,7 @@ Peramban: kompres ──► tiket bertanda tangan (server) ──► unggah ke C
 
 | Berkas | Fungsi | Login |
 |---|---|---|
-| `preventive.functions.ts` | Tiket dan konfirmasi unggah aset dan group, salin foto Storing, daftar QR | Tidak |
+| `preventive.functions.ts` | Tiket dan konfirmasi unggah aset dan group, salin foto arsip Storing/Kalibrasi, daftar QR | Tidak |
 | `preventive.functions.ts` | Hapus foto aset dan group, tiket unggah QR | Ya |
 | `storageAdmin.functions.ts` | Pemakaian Cloudinary, kredit Netlify, kosongkan Sampah yang jatuh tempo | Ya |
 

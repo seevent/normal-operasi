@@ -1,5 +1,5 @@
 // src/lib/server/preventiveCopy.server.ts
-// Salin satu foto arsip Storing ke foto beberapa aset Preventive. HANYA dijalankan di server.
+// Salin satu foto arsip (Storing ke Daily, Kalibrasi ke Monthly) ke foto beberapa aset Preventive. HANYA dijalankan di server.
 //
 // Browser cukup mengunggah satu foto per peralatan; Cloudinary mengambil foto itu dari URL-nya sendiri untuk tiap aset, sehingga
 // tiap aset punya berkas {ESE…}_{tanggal} sendiri seperti unggahan manual. Balasan unggah datang langsung dari Cloudinary ke
@@ -40,13 +40,23 @@ const HEAD_TIMEOUT_MS = 5_000;
 
 const badRequest = (message: string) => new PreventiveServerError('bad_request', message);
 
-/** Hanya foto arsip Storing milik cloud sendiri yang baru saja diunggah; URL lain tidak boleh disalin lewat server. */
-const assertSource = (value: unknown, cloudName: string, nowSeconds: number): string => {
+/** Folder arsip yang boleh menjadi sumber untuk tiap periode. */
+const SOURCE_FOLDER: Partial<Record<PreventivePeriod, string>> = { DAILY: 'Storing', MONTHLY: 'Kalibrasi' };
+
+/**
+ * Umur foto arsip yang masih boleh disalin. Halaman di ponsel bisa berhenti berjam-jam selagi pengguna di WhatsApp, lalu mengulang
+ * saat dibuka lagi; periode yang salah tetap ditolak lewat expectedKey.
+ */
+const MAX_SOURCE_AGE_SECONDS = 6 * 60 * 60;
+
+/** Hanya foto arsip milik cloud sendiri yang belum lama diunggah; URL lain tidak boleh disalin lewat server. */
+const assertSource = (value: unknown, period: PreventivePeriod, cloudName: string, nowSeconds: number): string => {
   const m = typeof value === 'string'
-    ? /^https:\/\/res\.cloudinary\.com\/([A-Za-z0-9_-]+)\/image\/upload\/v(\d{1,12})\/SSES_T2_Dokumentasi\/Storing\/[A-Za-z0-9_-]+\.jpe?g$/.exec(value)
+    ? /^https:\/\/res\.cloudinary\.com\/([A-Za-z0-9_-]+)\/image\/upload\/v(\d{1,12})\/SSES_T2_Dokumentasi\/([A-Za-z]+)\/[A-Za-z0-9_-]+\.jpe?g$/.exec(value)
     : null;
-  if (!m || m[1] !== cloudName) throw badRequest('Foto sumber tidak valid.');
-  if (Math.abs(nowSeconds - Number(m[2])) > MAX_VERSION_SKEW_SECONDS) throw badRequest('Foto sumber sudah terlalu lama. Unggah ulang.');
+  if (!m || m[1] !== cloudName || m[3] !== SOURCE_FOLDER[period]) throw badRequest('Foto sumber tidak valid.');
+  const age = nowSeconds - Number(m[2]);
+  if (age > MAX_SOURCE_AGE_SECONDS || age < -MAX_VERSION_SKEW_SECONDS) throw badRequest('Foto sumber sudah terlalu lama. Unggah ulang.');
   return value as string;
 };
 
@@ -93,7 +103,7 @@ export const copyPhotoToAssets = async (
   const cfg = readConfig(deps.env);
   const now = deps.now();
   const timestamp = Math.floor(now.getTime() / 1000);
-  const sourceUrl = assertSource(input.sourceUrl, cfg.cloudName, timestamp);
+  const sourceUrl = assertSource(input.sourceUrl, period, cfg.cloudName, timestamp);
   const key = periodKey(period, now);
   if (input.expectedKey !== key) {
     throw new PreventiveServerError('period_changed', 'Periode Preventive sudah berganti. Foto tidak dicatat ke periode baru.');
