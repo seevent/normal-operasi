@@ -5,6 +5,7 @@ import { MAX_PHOTOS_PER_ASSET } from '../../../lib/data/preventiveTypes';
 import type { LocalEntry, SavedEntry, SavedPhoto } from '../../../lib/utils/preventiveStatus';
 import { cloudinaryThumbUrl } from '../../../lib/utils/cloudinaryThumb';
 import { PhotoLightbox } from '../../shared/PhotoLightbox';
+import { CopyPhotoLinkButton } from './CopyPhotoLinkButton';
 import { DeletePhotosDialog } from './DeletePhotosDialog';
 
 /** Sisi thumbnail di layar (px); Cloudinary diminta 2x agar tajam di layar retina. */
@@ -258,6 +259,13 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGr
           <FolderOpen className="w-4 h-4" aria-hidden="true" />
           Pilih file
         </button>
+        {cover && (
+          <CopyPhotoLinkButton
+            url={cover.secureUrl}
+            label={`foto ${asset.name}`}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[104px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 active:scale-95"
+          />
+        )}
         {onDeletePhotos && photos.length > 0 && (
           <button
             type="button"
@@ -286,6 +294,14 @@ const PreventiveAssetRowBase: React.FC<Props> = ({ asset, idLabel, status, viaGr
           title={asset.name}
           subtitle={photos.length > 1 ? `${idLabel ?? asset.equipmentNumber} · foto ${previewIndex + 1} dari ${photos.length}` : (idLabel ?? asset.equipmentNumber)}
           caption={uploadedLabel(photos[previewIndex].uploadedAt)}
+          action={
+            <CopyPhotoLinkButton
+              key={photos[previewIndex].index}
+              url={photos[previewIndex].secureUrl}
+              label={`foto ke-${previewIndex + 1} ${asset.name}`}
+              className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 transition-colors"
+            />
+          }
           onClose={closePreview}
         />
       )}

@@ -84,6 +84,7 @@ Seluruh tab selain **Data** dapat dipakai tanpa login. Login (email dan kata san
 * Pencarian; filter Semua/Belum/Gagal/Tersimpan; pengelompokan per jenis dan lokasi.
 * Sampai **10 foto** per aset per periode. Satu foto cukup untuk status "Tersimpan". Unggahan gagal ditandai dengan tombol **Retry**.
 * **Group asset**: foto per group dan QR code. Group harus punya QR sebelum menerima foto.
+* Tombol **Salin link** di tiap aset yang berfoto (foto pertama) dan di pratinjau tiap foto, untuk ditempel sebagai Evidence di OPTIMA.
 * Unggah tidak perlu login; menghapus foto perlu login.
 * Foto wajib dikompres di perangkat (JPEG, sisi terpanjang 1280 px, kualitas 0,8). Server menolak yang bukan JPEG, lebih dari 1280 px, atau lebih dari 2 MB. Tidak ada penyimpanan cadangan untuk foto Preventive.
 
