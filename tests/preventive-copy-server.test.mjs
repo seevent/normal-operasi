@@ -139,8 +139,28 @@ test('sumber foto selain arsip Storing milik sendiri yang baru ditolak tanpa men
   for (const over of [
     swap('wha6e7fj', 'cloudlain'), swap('res.cloudinary.com', 'jahat.example'), swap('https:', 'http:'), swap('/Storing/', '/../PRIMA/'),
     swap('SSES_T2_Dokumentasi/Storing', 'SSES_T2_Dokumentasi/Kalibrasi'), swap('image/upload', 'image/fetch'), swap('.jpg', '.jpg?x=https://jahat.example'),
-    { sourceUrl: SRC.replace(`v${TS - 20}`, `v${TS - 1000}`) }, { sourceUrl: '' }, { sourceUrl: null },
+    { sourceUrl: SRC.replace(`v${TS - 20}`, `v${TS - 7 * 3600}`) }, { sourceUrl: SRC.replace(`v${TS - 20}`, `v${TS + 1000}`) }, { sourceUrl: '' }, { sourceUrl: null },
   ]) await rejects(over, 'bad_request');
+});
+
+const KAL = SRC.replaceAll('Storing', 'Kalibrasi');
+const MONTHLY = { period: 'MONTHLY', expectedKey: '2026-12-01' };
+
+test('foto arsip Kalibrasi disalin ke foto Monthly', async () => {
+  const f = fake();
+  const r = await copyPhotoToAssets(input({ ...MONTHLY, sourceUrl: KAL }), f.deps);
+  assert.deepEqual(r.results.map((x) => x.status), ['saved', 'saved', 'saved']);
+  assert.ok(f.calls.upload.every((x) => x.get('file') === KAL && x.get('public_id').includes('/MONTHLY/')));
+});
+
+test('arsip hanya untuk periodenya: Storing tidak ke Monthly, Kalibrasi tidak ke Daily', async () => {
+  await rejects({ ...MONTHLY, sourceUrl: SRC }, 'bad_request');
+  await rejects({ sourceUrl: KAL }, 'bad_request');
+});
+
+test('ponsel lama berada di WhatsApp sebelum kembali: foto arsip berumur beberapa jam masih disalin', async () => {
+  const r = await copyPhotoToAssets(input({ sourceUrl: SRC.replace(`v${TS - 20}`, `v${TS - 5 * 3600}`) }), fake().deps);
+  assert.deepEqual(r.results.map((x) => x.status), ['saved', 'saved', 'saved']);
 });
 
 test('periode sudah berganti sejak laporan dibuat: ditolak, tidak masuk ke hari yang salah', async () => {

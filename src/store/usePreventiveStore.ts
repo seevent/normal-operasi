@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { sayPet } from './useAppStore';
 import { fetchPhotoLog, fetchPreventiveAssets, fetchPreventiveGroups, fetchServerClock } from '../lib/services/preventiveDataService';
 import { deletePreventivePhotosClient } from '../lib/services/preventivePhotoDelete';
+import { SEND_ATTEMPTS, waitBeforeRetry } from '../lib/utils/pageForeground';
 import { copyInChunks } from '../lib/utils/storingPreventiveCopy';
 import { PreventiveUploadError, uploadPreventivePhoto } from '../lib/services/preventivePhotoService';
 import type { CopyItem, PreventivePeriod } from '../lib/data/preventiveTypes';
@@ -72,7 +73,7 @@ let refreshInFlight: Promise<void> | null = null;
 const limitUploads = createLimiter(2);
 /** Permintaan salin foto ringan bagi ponsel (hanya URL), tetapi tiap permintaan mengunggah beberapa foto di server. */
 const limitCopies = createLimiter(3);
-/** Batas tunggu unggahan lain pada aset yang sama sebelum menyalin foto Storing ke sana. */
+/** Batas tunggu unggahan lain pada aset yang sama sebelum menyalin foto arsip ke sana. */
 const BUSY_WAIT_MS = 60_000;
 
 /**
@@ -221,12 +222,13 @@ export const usePreventiveStore = create<PreventiveState>((set, get) => ({
     let items: CopyItem[];
     try {
       const sourceUrl = await archiveUrl;
-      if (!sourceUrl) throw new Error('Foto Storing gagal diunggah ke Cloudinary.');
+      if (!sourceUrl) throw new Error('Foto arsip gagal diunggah ke Cloudinary.');
       const { copyPreventivePhotoFn } = await import('../lib/server/preventive.functions');
       items = await copyInChunks(
         targets.map((a) => a.equipmentNumber),
         async (equipmentNumbers) => (await copyPreventivePhotoFn({ data: { period, expectedKey: startKey, sourceUrl, equipmentNumbers } })).results,
         limitCopies,
+        { attempts: SEND_ATTEMPTS, beforeRetry: waitBeforeRetry },
       );
     } catch (e) {
       const error = e instanceof Error && e.message ? e.message : 'Foto gagal disalin.';

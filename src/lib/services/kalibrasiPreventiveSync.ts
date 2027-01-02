@@ -1,8 +1,8 @@
 // src/lib/services/kalibrasiPreventiveSync.ts
 // Foto Kalibrasi -> foto Preventive MONTHLY. Foto tiap lampiran (satu per peralatan; Access Control satu per lokasi)
 // hanya masuk ke aset peralatan dan lokasi lampiran itu (lihat kalibrasiAttachments.ts).
-// Setiap foto diunggah ulang lewat jalur Preventive biasa (usePreventiveStore.upload), jadi aturan, nama file,
-// batas foto per aset, status, dan tombol Retry di tab Preventive sama persis dengan unggahan manual.
+// Foto yang sudah ada di arsip Kalibrasi disalin server ke tiap aset (preventiveCopy.server.ts) dan diulang bila terputus; ponsel
+// tidak mengunggah ulang. Foto tanpa arsip Cloudinary diunggah lewat jalur Preventive biasa. Yang tetap gagal bisa di-Retry di tab Preventive.
 
 import { usePreventiveStore } from '../../store/usePreventiveStore';
 import { countedAssetsForPeriod } from '../utils/preventiveGrouping';
@@ -12,20 +12,20 @@ import type { KalibrasiEntryLike, PenempatanLike, UnmatchedItem } from '../utils
 import { rowKey } from '../utils/preventiveStatus';
 import { planAttachmentUploads } from '../utils/kalibrasiAttachments';
 import type { AttachmentJob } from '../utils/kalibrasiAttachments';
+import { deliverKalibrasiPhotos } from '../utils/kalibrasiPreventiveDelivery';
+import type { DeliveryResult, KalibrasiPhoto } from '../utils/kalibrasiPreventiveDelivery';
+import { waitBeforeRetry } from '../utils/pageForeground';
 
-export interface KalibrasiPreventiveResult {
+export interface KalibrasiPreventiveResult extends DeliveryResult<PreventiveAsset> {
   /** Alasan tidak ada yang dikirim; null bila pengiriman dijalankan. */
   skipped: string | null;
   assets: PreventiveAsset[];
   unmatched: UnmatchedItem[];
-  /** Foto yang tercatat di Preventive / gagal (gagal bisa di-Retry dari tab Preventive). */
-  saved: number;
-  failed: number;
 }
 
 interface SyncInput {
-  /** Lampiran foto per peralatan (Access Control: per lokasi) beserta berkas gambarnya. */
-  jobs: readonly AttachmentJob<Blob>[];
+  /** Lampiran foto per peralatan (Access Control: per lokasi) beserta berkas gambar dan URL arsipnya. */
+  jobs: readonly AttachmentJob<KalibrasiPhoto<Blob>>[];
   penempatan: readonly PenempatanLike[];
   tanggal: string;
   /** Jam selesai kalibrasi (HH:MM, WIB); menentukan bulan Preventive yang dituju. */
@@ -44,8 +44,11 @@ export async function sendKalibrasiPhotosToPreventive(input: SyncInput): Promise
     skipped,
     assets: [],
     unmatched,
-    saved: 0,
-    failed: 0,
+    saved: [],
+    added: [],
+    same: [],
+    full: [],
+    failed: [],
   });
   if (!input.jobs.some((j) => j.files.length > 0)) return empty('Tidak ada foto kalibrasi.');
 
@@ -68,28 +71,19 @@ export async function sendKalibrasiPhotosToPreventive(input: SyncInput): Promise
     };
   }
 
-  let saved = 0;
-  let failed = 0;
-  // Antar aset berjalan bersamaan (store membatasi 2 unggahan sekaligus); foto untuk satu aset berurutan
-  // karena store menolak unggahan kedua untuk baris yang sedang mengunggah.
-  await Promise.all(
-    uploads.map(async ({ asset, files }) => {
-      const k = rowKey('MONTHLY', asset.equipmentNumber);
-      const photoCount = () => {
-        const s = usePreventiveStore.getState().saved[k];
-        return s && s.periodKey === keys.MONTHLY ? s.photos.length : 0;
-      };
-      for (const file of files) {
-        const before = photoCount();
-        await usePreventiveStore.getState().upload('MONTHLY', asset, file);
-        // Dihitung tersimpan hanya bila jumlah foto aset ini benar-benar bertambah (store bisa batal tanpa status).
-        if (photoCount() <= before) {
-          failed += 1;
-          break; // foto berikutnya kemungkinan gagal dengan sebab yang sama (mis. batas foto); Retry di tab Preventive
-        }
-        saved += 1;
-      }
-    }),
-  );
-  return { skipped: null, assets: matched, unmatched, saved, failed };
+  const photoCount = (asset: PreventiveAsset) => {
+    const s = usePreventiveStore.getState().saved[rowKey('MONTHLY', asset.equipmentNumber)];
+    return s && s.periodKey === keys.MONTHLY ? s.photos.length : 0;
+  };
+  const result = await deliverKalibrasiPhotos(uploads, {
+    copy: (list, photo, url) => usePreventiveStore.getState().copyFromArchive('MONTHLY', list, photo, Promise.resolve(url)),
+    upload: async (asset, photo) => {
+      const before = photoCount(asset);
+      await usePreventiveStore.getState().upload('MONTHLY', asset, photo);
+      // Dihitung tersimpan hanya bila jumlah foto aset ini benar-benar bertambah (store bisa batal tanpa status).
+      return photoCount(asset) > before;
+    },
+    beforeRetry: waitBeforeRetry,
+  });
+  return { skipped: null, assets: matched, unmatched, ...result };
 }

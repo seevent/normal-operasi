@@ -1,5 +1,5 @@
 // src/lib/utils/storingPreventiveCopy.ts
-// Bagian murni dari penyalinan foto Storing ke banyak aset Preventive: potong permintaan, ulangi yang gagal sekali, dan pesan ringkas.
+// Bagian murni dari penyalinan foto arsip (Storing, Kalibrasi) ke aset Preventive: potong permintaan, ulangi yang gagal, dan pesan ringkas.
 
 import { MAX_COPY_ASSETS, MAX_PHOTOS_PER_ASSET } from '../data/preventiveTypes.ts';
 import type { CopyItem } from '../data/preventiveTypes.ts';
@@ -7,14 +7,23 @@ import type { CopyItem } from '../data/preventiveTypes.ts';
 type Limiter = <T>(task: () => Promise<T>) => Promise<T>;
 const noLimit: Limiter = (task) => task();
 
+interface RetryPlan {
+  /** Jumlah percobaan seluruhnya, termasuk yang pertama. */
+  attempts: number;
+  /** Dijalankan sebelum pengulangan ke-n (mulai 1), mis. menunggu halaman terlihat lagi. */
+  beforeRetry: (retry: number) => Promise<void>;
+}
+const RETRY_ONCE: RetryPlan = { attempts: 2, beforeRetry: async () => {} };
+
 /**
- * Salin ke semua aset lewat permintaan berisi paling banyak MAX_COPY_ASSETS aset. Yang gagal dicoba sekali lagi: di server aset
+ * Salin ke semua aset lewat permintaan berisi paling banyak MAX_COPY_ASSETS aset. Yang gagal diulang menurut `retry`: di server aset
  * yang ternyata sudah berisi foto itu dibalas `skipped`, jadi pengulangan tidak menggandakan foto. Hasil berurutan seperti masukan.
  */
 export const copyInChunks = async (
   equipmentNumbers: readonly string[],
   request: (chunk: string[]) => Promise<CopyItem[]>,
   limit: Limiter = noLimit,
+  retry: RetryPlan = RETRY_ONCE,
 ): Promise<CopyItem[]> => {
   const done = new Map<string, CopyItem>();
   const run = async (list: readonly string[]) => {
@@ -35,8 +44,12 @@ export const copyInChunks = async (
     );
   };
   await run(equipmentNumbers);
-  const failed = equipmentNumbers.filter((n) => done.get(n)?.status === 'failed');
-  if (failed.length > 0) await run(failed);
+  for (let n = 1; n < retry.attempts; n++) {
+    const failed = equipmentNumbers.filter((x) => done.get(x)?.status === 'failed');
+    if (failed.length === 0) break;
+    await retry.beforeRetry(n);
+    await run(failed);
+  }
   return equipmentNumbers.map((n) => done.get(n) as CopyItem);
 };
 
@@ -64,11 +77,10 @@ export interface StoringCopyCounts {
   failed: readonly string[];
 }
 
-/** Ringkasan satu peralatan, berapa pun jumlah asetnya. */
-export const storingCopyMessage = (equip: string, r: StoringCopyCounts): StoringMessage => {
+const copyMessage = (subject: string, period: 'Daily' | 'Monthly', r: StoringCopyCounts): StoringMessage => {
   if (r.failed.length > 0) {
     return {
-      text: `Foto Storing ${equip} gagal masuk ke ${r.failed.length} aset Preventive Daily (${r.failed.join(', ')}), ${r.saved} tersimpan. Buka tab Preventive lalu tekan Retry.`,
+      text: `${subject} gagal masuk ke ${r.failed.length} aset Preventive ${period} (${r.failed.join(', ')}), ${r.saved} tersimpan. Buka tab Preventive lalu tekan Retry.`,
       tone: 'error',
     };
   }
@@ -77,10 +89,16 @@ export const storingCopyMessage = (equip: string, r: StoringCopyCounts): Storing
     r.full > 0 ? `${r.full} aset sudah berisi ${MAX_PHOTOS_PER_ASSET} foto, tidak ditambah.` : '',
   ].filter(Boolean).join(' ');
   const tone = r.full > 0 ? 'warning' : r.saved > 0 ? 'success' : 'info';
-  if (r.saved === 0) return { text: `Foto Storing ${equip}: ${notes}`, tone };
+  if (r.saved === 0) return { text: `${subject}: ${notes}`, tone };
   const added = r.added > 0 ? `, ${r.added} di antaranya sebagai foto tambahan` : '';
-  return { text: `Foto Storing ${equip} masuk ke ${r.saved} aset Preventive Daily${added}.${notes ? ` ${notes}` : ''}`, tone };
+  return { text: `${subject} masuk ke ${r.saved} aset Preventive ${period}${added}.${notes ? ` ${notes}` : ''}`, tone };
 };
+
+/** Ringkasan satu peralatan Storing, berapa pun jumlah asetnya. */
+export const storingCopyMessage = (equip: string, r: StoringCopyCounts): StoringMessage => copyMessage(`Foto Storing ${equip}`, 'Daily', r);
+
+/** Ringkasan satu laporan Kalibrasi. */
+export const kalibrasiCopyMessage = (r: StoringCopyCounts): StoringMessage => copyMessage('Foto kalibrasi', 'Monthly', r);
 
 /** Foto arsip bisa jatuh ke penyimpanan cadangan Supabase; server hanya menyalin dari Cloudinary. */
 export const isCloudinaryImageUrl = (url: string | null | undefined): url is string =>
